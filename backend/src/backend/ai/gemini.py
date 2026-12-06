@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from PIL import Image
 
 from backend.ai.gemini_client import call_gemini
+from backend.ai.environment import environment_choices, normalize_environment
 from backend.models.learning import LearningResult
 
 
@@ -63,15 +64,7 @@ IMPORTANT RULES:
 - Assign confidence based on how clearly the demonstration
   supports the identified skill.
 
-Choose exactly one environment:
-
-- browser
-- windows
-
-Use browser for any website or web-app task (Gmail, Drive, internal
-dashboards, anything reachable through a browser).
-
-Use windows for Windows desktop and file operations.
+__ENVIRONMENT_CHOICES__
 
 Return ONLY valid JSON.
 
@@ -106,7 +99,7 @@ Use exactly this structure:
 
       "description": "string",
 
-      "environment": "browser | windows",
+      "environment": "__ENVIRONMENT_SCHEMA__",
 
       "steps": [
         {
@@ -129,6 +122,11 @@ Use exactly this structure:
 Return one candidate skill for the main demonstrated task.
 """
 
+    schema_value, choices_text = environment_choices()
+    prompt = prompt.replace("__ENVIRONMENT_CHOICES__", choices_text).replace(
+        "__ENVIRONMENT_SCHEMA__", schema_value
+    )
+
     contents = [prompt]
 
     for frame_data in frames:
@@ -148,7 +146,7 @@ Return one candidate skill for the main demonstrated task.
 
     result = json.loads(cleaned_text)
 
-    return LearningResult(**result)
+    return LearningResult(**normalize_environment(result))
 
 
 def analyze_description(description: str):
@@ -156,6 +154,8 @@ def analyze_description(description: str):
     Turn a spoken or typed workflow description into the same candidate
     skill shape as a screen recording analysis.
     """
+
+    schema_value, choices_text = environment_choices()
 
     prompt = f"""
 You are creating a reusable digital skill for CopyCat from a user's
@@ -175,10 +175,7 @@ IMPORTANT RULES:
 - The skill must require user validation.
 - Assign confidence based on how clearly the description specifies the task.
 
-Choose exactly one environment:
-
-- browser — any website or web-app task (Gmail, Drive, ChatGPT, dashboards)
-- windows — Windows desktop and file operations
+{choices_text}
 
 Return ONLY valid JSON.
 
@@ -211,7 +208,7 @@ Use exactly this structure:
     {{
       "name": "string",
       "description": "string",
-      "environment": "browser | windows",
+      "environment": "{schema_value}",
       "steps": [
         {{
           "step_number": 1,
@@ -239,7 +236,7 @@ Return one candidate skill for the main described task.
             "CopyCat couldn't turn that description into a skill. "
             "Try a clearer multi-step workflow."
         ) from error
-    return LearningResult(**result)
+    return LearningResult(**normalize_environment(result))
 
 
 def clean_json_response(text: str):
