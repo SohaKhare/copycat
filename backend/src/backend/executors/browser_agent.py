@@ -6,6 +6,8 @@ following a rigid pre-scripted plan, since DOM structure and element refs
 aren't known until the page actually loads.
 """
 
+import os
+
 from google.adk.agents import LlmAgent
 from google.adk.models.google_llm import Gemini
 from google.adk.models.lite_llm import LiteLlm
@@ -13,6 +15,8 @@ from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 from google.genai import types
 
 from backend.env_config import (
+    clean_env,
+    ensure_env_loaded,
     get_anthropic_api_key,
     get_gemini_api_keys,
     get_groq_api_key,
@@ -59,7 +63,40 @@ INSTRUCTION = (
 )
 
 
+def _build_model_from_providers():
+    """Primary configured provider (Settings -> AI providers, then .env)."""
+
+    from backend.ai.providers import get_providers
+
+    providers = get_providers()
+    if not providers:
+        raise ValueError(
+            "No AI provider configured. Add one in Settings -> AI providers."
+        )
+    provider = providers[0]
+
+    if provider.kind == "gemini":
+        return Gemini(
+            model=provider.model,
+            client_kwargs={"api_key": provider.api_key},
+            retry_options=GEMINI_RETRY_OPTIONS,
+        )
+
+    kwargs = {"model": provider.litellm_model()}
+    if provider.api_key:
+        kwargs["api_key"] = provider.api_key
+    if provider.base_url:
+        kwargs["api_base"] = provider.base_url
+    return LiteLlm(**kwargs)
+
+
 def _build_model(model_name: str | None = None):
+    # An explicit model (argument or MODEL_NAME in .env) wins; otherwise use the
+    # user's primary provider.
+    ensure_env_loaded()
+    if not model_name and not clean_env(os.getenv("MODEL_NAME")):
+        return _build_model_from_providers()
+
     resolved_name = model_name or resolve_browser_model_name()
 
     if resolved_name.startswith("gemini/"):

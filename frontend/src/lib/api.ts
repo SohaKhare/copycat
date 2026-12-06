@@ -480,3 +480,51 @@ export function setWorkspaceSetting(path: string): Promise<WorkspaceSetting> {
     body: JSON.stringify({ path }),
   });
 }
+
+/** Bring-your-own-key AI providers (GET/POST/DELETE /settings/providers). Keys are never returned. */
+export type AiProvider = {
+  id: string;
+  kind: string;
+  label: string;
+  model: string;
+  base_url: string;
+  key_hint: string;
+  source: "saved" | "env";
+  primary: boolean;
+  warnings: string[];
+};
+
+export type ProviderPreset = {
+  kind: string;
+  label: string;
+  default_model: string;
+  needs_key: boolean;
+  needs_base_url: boolean;
+  note: string;
+};
+
+export type ProvidersResponse = { providers: AiProvider[]; presets: ProviderPreset[] };
+
+export function getProviders(): Promise<ProvidersResponse> {
+  return requestJson<ProvidersResponse>("/settings/providers");
+}
+
+export function addProvider(input: {
+  kind: string;
+  model: string;
+  api_key: string;
+  base_url: string;
+}): Promise<ProvidersResponse> {
+  return requestJson<ProvidersResponse>("/settings/providers", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function makeProviderPrimary(id: string): Promise<ProvidersResponse> {
+  return requestJson<ProvidersResponse>(`/settings/providers/${id}/primary`, { method: "POST" });
+}
+
+export function removeProvider(id: string): Promise<ProvidersResponse> {
+  return requestJson<ProvidersResponse>(`/settings/providers/${id}`, { method: "DELETE" });
+}

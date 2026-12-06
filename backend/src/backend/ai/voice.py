@@ -21,7 +21,7 @@ from google.genai import types
 
 from backend.ai.gemini_client import call_gemini
 from backend.ai.groq_client import transcribe_with_groq
-from backend.env_config import get_groq_api_key
+from backend.ai.providers import get_providers
 from backend.logging_setup import log
 
 load_dotenv()
@@ -35,14 +35,35 @@ SPEAKABLE_MODEL = os.getenv("SPEAKABLE_MODEL", "gemini-3.1-flash-lite")
 _TTS_SAMPLE_RATE = 24000
 
 
-def transcribe_command(audio: bytes, mime_type: str) -> str:
-    """Transcribe a spoken command. Returns the words spoken, nothing else."""
+def _transcribe_openai(provider, audio: bytes, mime_type: str) -> str:
+    import litellm
 
-    if get_groq_api_key():
+    extension = "webm" if "webm" in mime_type else "mp3" if "mp3" in mime_type or "mpeg" in mime_type else "wav"
+    response = litellm.transcription(
+        model="openai/whisper-1",
+        file=(f"audio.{extension}", audio),
+        api_key=provider.api_key,
+        api_base=provider.base_url or None,
+    )
+    return (getattr(response, "text", "") or "").strip()
+
+
+def transcribe_command(audio: bytes, mime_type: str) -> str:
+    """
+    Transcribe a spoken command. Returns the words spoken, nothing else.
+
+    Tries Groq Whisper and OpenAI Whisper providers first (cheap, fast), then
+    Gemini. Providers without a speech-to-text API are skipped.
+    """
+
+    for provider in get_providers():
         try:
-            return transcribe_with_groq(audio, mime_type)
+            if provider.kind == "groq":
+                return transcribe_with_groq(audio, mime_type, api_key=provider.api_key)
+            if provider.kind == "openai":
+                return _transcribe_openai(provider, audio, mime_type)
         except Exception:
-            log.exception("Groq STT failed; falling back to Gemini")
+            log.exception("%s speech-to-text failed; trying next provider", provider.label)
 
     response = call_gemini(
         model=STT_MODEL,
@@ -73,9 +94,47 @@ def summarize_for_speech(text: str) -> str:
     return (response.text or text).strip()
 
 
-def synthesize_speech(text: str) -> tuple[bytes, str]:
-    """Text -> (wav_bytes, "audio/wav")."""
+def _speak_openai(provider, text: str) -> tuple[bytes, str]:
+    import litellm
 
+    response = litellm.speech(
+        model="openai/tts-1",
+        voice="alloy",
+        input=text,
+        api_key=provider.api_key,
+        api_base=provider.base_url or None,
+    )
+    return response.content, "audio/mpeg"
+
+
+def synthesize_speech(text: str) -> tuple[bytes, str]:
+    """Text -> (audio_bytes, mime). Gemini TTS (WAV) or OpenAI TTS (MP3)."""
+
+    providers = get_providers()
+    errors: list[str] = []
+
+    if any(p.kind == "gemini" for p in providers):
+        try:
+            return _speak_gemini(text)
+        except Exception as error:
+            log.warning("Gemini TTS failed: %s", error)
+            errors.append(str(error))
+
+    for provider in providers:
+        if provider.kind == "openai":
+            try:
+                return _speak_openai(provider, text)
+            except Exception as error:
+                log.warning("OpenAI TTS failed: %s", error)
+                errors.append(str(error))
+
+    raise ValueError(
+        "No configured provider can speak replies (needs Gemini or OpenAI). "
+        + "; ".join(errors)
+    )
+
+
+def _speak_gemini(text: str) -> tuple[bytes, str]:
     response = call_gemini(
         model=TTS_MODEL,
         contents=text,

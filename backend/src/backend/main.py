@@ -43,6 +43,17 @@ from backend.storage.execution_history import (
 )
 from backend.executors.browser import prewarm_browser_session
 from backend.env_config import get_cors_allowed_origins
+from backend.ai.llm import LLMUnavailableError
+from backend.ai.providers import (
+    ProviderError,
+    add_provider,
+    build_provider,
+    get_providers,
+    make_primary,
+    preset_view,
+    public_view,
+    remove_provider,
+)
 from backend.workspace import WorkspaceError, get_workspace, set_workspace
 from pydantic import BaseModel
 
@@ -89,6 +100,12 @@ async def _log_http_exception(request: Request, exc: HTTPException):
         content={"detail": exc.detail},
         headers=getattr(exc, "headers", None),
     )
+
+
+@app.exception_handler(LLMUnavailableError)
+async def _llm_unavailable(request: Request, exc: LLMUnavailableError):
+    log.error("%s %s -> %s: %s", request.method, request.url.path, exc.status, exc)
+    return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
 
 
 @app.exception_handler(Exception)
@@ -221,6 +238,9 @@ async def upload_video(
             ),
         )
 
+    except LLMUnavailableError:
+        raise
+
     except Exception:
         log.exception("/upload-video crashed for %s", file.filename)
         raise HTTPException(
@@ -298,6 +318,9 @@ def teach_skill_from_description(request: ExecuteRequest):
                     "Please try again later."
                 ),
             )
+        except LLMUnavailableError:
+            raise
+
         except Exception:
             log.exception("/teach-skill transcription failed")
             raise HTTPException(
@@ -331,6 +354,9 @@ def teach_skill_from_description(request: ExecuteRequest):
                 "Please try again later."
             ),
         )
+    except LLMUnavailableError:
+        raise
+
     except Exception:
         log.exception("/teach-skill crashed for description=%r", description)
         raise HTTPException(
@@ -646,6 +672,9 @@ def execute_user_command(
                     "Please try again later."
                 ),
             )
+        except LLMUnavailableError:
+            raise
+
         except Exception:
             log.exception(
                 "/execute transcription failed (audio_format=%s)",
@@ -713,6 +742,9 @@ def execute_user_command(
             ),
         )
 
+    except LLMUnavailableError:
+        raise
+
     except Exception:
         log.exception("/execute plan/exec crashed for command=%r", command)
         raise HTTPException(
@@ -778,6 +810,83 @@ def get_execution_history_item(
         )
 
     return execution
+
+
+class ProviderRequest(BaseModel):
+    kind: str
+    model: str = ""
+    api_key: str = ""
+    base_url: str = ""
+    verify: bool = True
+
+
+def _providers_payload() -> dict:
+    from backend.ai.llm import capability_warnings
+
+    providers = get_providers()
+    return {
+        "providers": [
+            {**public_view(p, primary=(index == 0)), "warnings": capability_warnings(p)}
+            for index, p in enumerate(providers)
+        ],
+        "presets": preset_view(),
+    }
+
+
+@app.get("/settings/providers")
+def list_ai_providers():
+    return _providers_payload()
+
+
+@app.post("/settings/providers")
+def add_ai_provider(request: ProviderRequest):
+    """Add a bring-your-own-key provider; by default a tiny test call must succeed first."""
+
+    try:
+        provider = build_provider(
+            request.kind, request.model, request.api_key, request.base_url
+        )
+    except ProviderError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    if request.verify:
+        from backend.ai.llm import verify_provider
+
+        try:
+            verify_provider(provider)
+        except Exception as error:
+            log.warning("provider verify failed (%s): %s", provider.kind, error)
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Could not use {provider.label} ({provider.model}): "
+                    f"{str(error).splitlines()[0][:300] if str(error) else 'unknown error'}"
+                ),
+            )
+
+    add_provider(provider)
+    log.info("AI provider added: %s (%s)", provider.kind, provider.model)
+    return _providers_payload()
+
+
+@app.post("/settings/providers/{provider_id}/primary")
+def make_ai_provider_primary(provider_id: str):
+    if not make_primary(provider_id):
+        raise HTTPException(
+            status_code=404,
+            detail="Provider not found (only providers you added can be reordered).",
+        )
+    return _providers_payload()
+
+
+@app.delete("/settings/providers/{provider_id}")
+def delete_ai_provider(provider_id: str):
+    if not remove_provider(provider_id):
+        raise HTTPException(
+            status_code=404,
+            detail="Provider not found (providers from .env can't be removed here).",
+        )
+    return _providers_payload()
 
 
 class WorkspaceRequest(BaseModel):
