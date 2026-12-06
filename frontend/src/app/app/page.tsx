@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { VoiceCommand } from "@/components/app/VoiceCommand";
-import { Badge } from "@/components/ui/Badge";
+import { DashboardPreviews } from "@/components/app/DashboardPreviews";
 import { Card } from "@/components/ui/Card";
 import {
   IconActivity,
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
  * Dashboard — Phase A.
  *
  * The voice-first command box runs accepted skills via POST /execute.
- * Activity and skills previews remain sample data until Phase B.
+ * Activity and skills previews load live data (GET /execution-history, GET /skills).
  */
 
 const QUICK_ACTIONS = [
@@ -42,33 +42,6 @@ const QUICK_ACTIONS = [
     icon: IconActivity,
   },
 ] as const;
-
-const SAMPLE_ACTIVITY = [
-  {
-    type: "Learned",
-    tone: "success" as const,
-    text: "CopyCat learned \u201COrganize Semester Files\u201D",
-    time: "2 hours ago",
-  },
-  {
-    type: "Executed",
-    tone: "info" as const,
-    text: "CopyCat ran \u201CPrepare Project Workspace\u201D",
-    time: "Yesterday",
-  },
-  {
-    type: "Learned",
-    tone: "success" as const,
-    text: "CopyCat learned \u201CProcess Important Emails\u201D",
-    time: "Monday",
-  },
-];
-
-const SAMPLE_SKILLS = [
-  { name: "Organize Semester Files", steps: 14 },
-  { name: "Prepare Project Workspace", steps: 9 },
-  { name: "Process Important Emails", steps: 12 },
-];
 
 export default function DashboardPage() {
   return (
@@ -122,74 +95,7 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* Recent activity + skills overview */}
-      <section className="grid gap-6 lg:grid-cols-2">
-        <Card className="p-6">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="font-heading text-base font-bold text-ink">
-              Recent activity
-            </h2>
-            <Link
-              href="/app/activity"
-              className="inline-flex items-center gap-1 text-small text-ink-secondary transition-colors duration-200 hover:text-accent"
-            >
-              View all
-              <IconArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          <ul className="mt-4 divide-y divide-line">
-            {SAMPLE_ACTIVITY.map((item) => (
-              <li key={item.text} className="flex items-center gap-3 py-3">
-                <Badge tone={item.tone}>{item.type}</Badge>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-small text-ink">{item.text}</p>
-                  <p className="text-caption text-ink-muted">{item.time}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-caption text-ink-muted">
-            Sample preview — live activity appears once CopyCat is connected.
-          </p>
-        </Card>
-
-        <Card className="p-6">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="font-heading text-base font-bold text-ink">
-              Skills overview
-            </h2>
-            <Link
-              href="/app/skills"
-              className="inline-flex items-center gap-1 text-small text-ink-secondary transition-colors duration-200 hover:text-accent"
-            >
-              View all
-              <IconArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          <ul className="mt-4 divide-y divide-line">
-            {SAMPLE_SKILLS.map((skill) => (
-              <li
-                key={skill.name}
-                className="flex items-center justify-between gap-3 py-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-small font-medium text-ink">
-                    {skill.name}
-                  </p>
-                  <p className="text-caption text-ink-muted">
-                    {skill.steps} steps
-                  </p>
-                </div>
-                <Badge>Saved</Badge>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-caption text-ink-muted">
-            Sample preview — your learned workflows appear here.
-          </p>
-        </Card>
-      </section>
-
+      <DashboardPreviews />
     </div>
   );
 }
