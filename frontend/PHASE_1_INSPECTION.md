@@ -1,3 +1,5 @@
+> **Historical document.** Written during the initial frontend build; routes and status below may be outdated. See [README.md](README.md) for the current state.
+
 # CopyCat Frontend — Phase 1: Project Inspection
 
 This report documents the state of the frontend project as required by

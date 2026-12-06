@@ -1,0 +1,117 @@
+# CopyCat backend
+
+FastAPI service (`backend/src/backend/`) that learns skills from demonstrations and executes them.
+
+## Run
+
+```bash
+cd backend
+uv sync
+uv run uvicorn backend.main:app --reload --app-dir src   # http://localhost:8000, docs at /docs
+```
+
+Copy `.env.example` to `.env` first. Requires Python ≥ 3.13, and `npx` (Node) for the browser executor (`@playwright/mcp`). Logs go to `log.txt` (see `logging_setup.py`). Uploads and extracted frames are written to `uploads/` and `frames/` in the working directory.
+
+## Tests
+
+```bash
+cd backend
+uv run --group dev pytest
+```
+
+Covers the workspace setting (validation, precedence, persistence) and the Windows/macOS file executors (path traversal, symlink escape, overwrite protection, plan failure handling). No API keys or Supabase needed.
+
+## Bring your own AI key
+
+Open **Settings → AI providers** and add any provider: Gemini, OpenAI, Anthropic, Groq, OpenRouter, Mistral, DeepSeek, xAI, Ollama (local) or any OpenAI-compatible server (LM Studio, vLLM, Together…). Each key gets a test call before it is saved, so a typo is caught immediately.
+
+- **Order = priority.** The first provider is primary; if it errors or hits a rate limit the next one is tried. Keys from `backend/.env` are still honoured and sit after the ones you add.
+- **Storage.** Saved to `backend/.copycat/providers.json` (mode 600, gitignored). The API only ever returns a masked hint such as `…a1b2`.
+- **How it routes.** Gemini uses the native SDK (with model fallback); all others go through [LiteLLM](https://docs.litellm.ai) as `<provider>/<model>`. Each provider has its own model; `RESOLVER_MODEL`/`PLANNER_MODEL`/`ANALYSIS_MODEL` apply to Gemini providers only when you leave the model blank.
+- **Requirements.** Teaching from video needs a **vision** model. Browser skills need a model with **tool calling** (the primary provider runs the browser agent). Spoken input works with Gemini, OpenAI or Groq; spoken replies with Gemini or OpenAI. Without those, voice degrades to text.
+- **Warnings.** If LiteLLM's model registry says a model lacks image or tool support, the provider shows a ⚠ note in Settings. If a call fails for that reason, the error message says so (e.g. "choose a vision-capable model"). Unknown or local models get no warning.
+
+## Environment (`backend/.env`)
+
+| Variable | Purpose |
+| --- | --- |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | **Required.** Process fails at import without them. |
+| `GEMINI_API_KEY`, `GEMINI_API_KEY_2…N`, or `GEMINI_API_KEYS` (comma-separated) | Optional now — you can add providers in Settings instead. Gemini keys, tried in order on 429/5xx. |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Optional; treated as a provider placed after Gemini (Groq Whisper is used for speech-to-text). |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MODEL_NAME` | Optional alternative models for the browser agent (`gemini/…`, `groq/…`, `anthropic/…`, `openai/…`). |
+| `ANALYSIS_MODEL`, `RESOLVER_MODEL`, `PLANNER_MODEL`, `SPEAKABLE_MODEL`, `STT_MODEL`, `TTS_MODEL`, `TTS_VOICE` | Per-task model overrides (defaults: `gemini-3.1-flash-lite`, STT `gemini-flash-latest`, TTS `gemini-2.5-flash-preview-tts`, voice `Kore`). |
+| `GEMINI_TEXT_MODEL`, `GEMINI_BROWSER_MODEL` | Used by `env_config` for resolver/planner and browser agent defaults. |
+| `COPYCAT_WORKSPACE` | Default workspace folder for file operations (default `~/CopyCatWorkspace`). Overridden by the folder saved in Settings. |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated browser origins (default `localhost:3000`). |
+| `BROWSER_PREWARM=true` | Start the Playwright MCP session at boot. |
+| `SHOW_BROWSER=true` | Headed browser instead of headless. |
+| `BROWSER_CDP_ENDPOINT` | Attach to an already-running Chrome (`--remote-debugging-port`). |
+| `BROWSER_PROFILE_DIR` | Persistent profile dir (default `~/.cache/copycat-browser-profile`). |
+| `PLAYWRIGHT_MCP_VERSION`, `PLAYWRIGHT_MCP_CONNECT_TIMEOUT` | Playwright MCP version (default 0.0.79) and connect timeout (60s). |
+
+## Modules
+
+```text
+main.py                  FastAPI app, all HTTP routes, error mapping (429 quota, 503 Gemini down)
+env_config.py            .env loading, key/model selection, CORS origins
+ai/providers.py          BYOK provider store (saved + env), presets, key masking
+ai/llm.py                call_llm(): ordered failover across providers (Gemini native, others via LiteLLM)
+ai/gemini_client.py      call_gemini() entry point (delegates to call_llm); Gemini model fallback + retry
+ai/gemini.py             analyze_frames (video → candidate skills), analyze_description (text → skills)
+ai/environment.py        OS-aware environment choices for teach prompts + normalisation (mac teaches `macos`, not `windows`)
+ai/skill_resolver.py     command + accepted skills → ordered list of skills with parameters
+ai/planner.py            skill → ExecutionPlan (Gemini for OS skills; no LLM call for browser plans)
+ai/orchestrator.py       run resolved skills in order; stop on first failure; merge consecutive browser skills
+ai/user_reply.py         text / speakable / modality reply contract; reply_polish.py tightens wording
+ai/voice.py              transcribe (Groq Whisper → Gemini), summarize_for_speech, Gemini TTS → WAV
+ai/retry.py              tenacity backoff for transient Gemini errors
+video/processor.py       OpenCV: one frame per second
+video/privacy.py         RapidOCR + regex detection, black-box redaction written to frames/<id>/redacted/
+executors/router.py      plan.environment → windows | macos | browser (OS must match for non-browser)
+workspace.py             user-chosen workspace folder (saved setting → COPYCAT_WORKSPACE → ~/CopyCatWorkspace)
+executors/windows.py     sandboxed file ops (find/create/rename folder, find/move file, verify_exists)
+executors/macos.py       same verbs
+executors/browser*.py    Google ADK LlmAgent + Playwright MCP toolset; browser_permission.py blocks
+                         risky clicks (delete/pay/send/checkout…); stealth_init.js, clipboard_tool.py
+storage/skills.py        Supabase `skills` CRUD
+storage/execution_history.py   Supabase `execution_history`
+voice/command_bridge.py  run_command(): resolve → orchestrate → reply (the /execute pipeline)
+voice/live_agent.py      Desktop Gemini Live + PyAudio session (experimental, not used by the web app)
+scripts/test_composition.py    Manual multi-skill composition checks
+```
+
+## API
+
+| Method & path | Description |
+| --- | --- |
+| `GET /`, `GET /health` | Liveness. |
+| `POST /upload-video` | multipart `file` (video/*) + `privacy_filter` (default `true`). Extracts frames, redacts, analyzes, saves **pending** skills. Returns `frames_extracted`, `privacy_filter_applied`, `privacy_regions_redacted`, `analysis`, `saved_skills`. |
+| `POST /teach-skill` | Body `{command}` or `{audio_b64, audio_format, modality}`. Creates pending skills from a described workflow. |
+| `GET /skills`, `GET /skills/{id}` | List / fetch skills. |
+| `PUT /skills/{id}` | Edit name, description, steps, environment. |
+| `POST /skills/{id}/accept`, `/reject`, `/tested` | Status changes. |
+| `DELETE /skills/{id}` | Delete. |
+| `POST /resolve-skill` | Dry-run resolution of a text command. |
+| `POST /execute` | Body `{command}` or `{audio_b64, audio_format, modality: "text"\|"voice"}`. Resolve → plan → execute → log. Returns `resolved_skills`, `skill_runs`, `execution_plan/result/history`, `reply`, `text`, `speakable`, `modality`, `audio_b64`/`audio_mime` (voice only), `stopped_at_order`. |
+| `GET /execution-history`, `GET /execution-history/{id}` | Run records. |
+| `GET/POST /settings/providers`, `POST /settings/providers/{id}/primary`, `DELETE /settings/providers/{id}` | Manage BYOK providers. POST body `{kind, model, api_key, base_url}`; the key is tested first (`verify: false` skips). Keys are never returned. |
+| `GET /settings/workspace`, `PUT /settings/workspace` | Read / change the folder file skills may touch. Body `{path}` (absolute). Rejects roots, the home directory itself and files; creates the folder. Saved to `backend/.copycat/settings.json`. |
+| `GET /test-gemini` | Smoke test. |
+| `POST /voice/start`, `/voice/stop` | Start/stop the experimental local Gemini Live session. |
+
+## Data model (Supabase)
+
+Create the tables by running [`supabase/schema.sql`](../supabase/schema.sql) once in the Supabase SQL Editor (idempotent). Then put the project URL and **secret/service** key in `.env`.
+
+- `skills`: `id (uuid), name, description, steps (jsonb), environment (windows|macos|browser; unconstrained), confidence, status (pending|accepted|rejected), tested, created_at`
+- `execution_history`: `id (uuid), command, skill_id, skill_name, environment, success, execution_plan (jsonb), execution_result (jsonb), created_at` — `skill_id` has no foreign key, so deleting a skill keeps its history.
+
+RLS is enabled with no policies; the backend uses the secret key. No `user_id` columns yet.
+
+## How a command runs
+
+1. `run_command` loads accepted skills; none → friendly "no skills" reply.
+2. `resolve_skills` asks Gemini for 0..N skills (`order`, `parameters`, `match_confidence`); unknown IDs are discarded.
+3. `orchestrate_skills` plans each skill. Windows/macOS plans come from Gemini; browser plans carry the goal plus demonstrated steps and are interpreted live by the ADK agent. Several browser skills are merged into one compound plan on a shared browser session.
+4. Each result is saved to `execution_history`; a failure stops the chain and the reply names the failed step.
+5. For `modality=voice`, the reply is condensed to one sentence and synthesized to WAV; a TTS failure degrades to text.

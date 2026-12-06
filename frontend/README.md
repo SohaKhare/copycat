@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CopyCat frontend
 
-## Getting Started
+Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · TypeScript. Visual system: [DESIGN.md](DESIGN.md).
 
-First, run the development server:
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
+npm install
+npm run dev                  # http://localhost:3000
+npm run build && npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`NEXT_PUBLIC_API_URL` makes the browser call the FastAPI backend directly (backend CORS must allow the origin). If it is unset, requests go through the `/api-backend/*` proxy route handlers (`src/app/api-backend/`), which use a long-timeout undici agent (default 300s, Vercel Hobby limit; tune with `BACKEND_PROXY_MAX_DURATION_SEC` / `BACKEND_PROXY_TIMEOUT_MS`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Routes
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Route | Purpose |
+| --- | --- |
+| `/` | Landing page (`components/landing/*`). |
+| `/app` | Dashboard: voice/text command box (`VoiceCommand`) → `POST /execute`; shows resolved skills, per-skill run results, reply text, and plays returned audio for voice turns. Supports `?command=` deep link. Recent activity and skills previews load live data (`DashboardPreviews`). |
+| `/app/teach` | Teach by video upload (progress, privacy toggle) or by voice/text description (`TeachUpload`, `TeachVoice`); `TeachSuccess` reviews candidate skills and offers "try saying this". |
+| `/app/skills` | List, accept, reject, edit, expand details of skills. |
+| `/app/activity` | Execution history with expandable details. |
+| `/app/settings` | AI providers (bring your own key), workspace folder (PUT /settings/workspace) and "Hide personal details in recordings" toggle (stored in `localStorage`, default on; sent as `privacy_filter` on upload). |
 
-## Learn More
+## Code map
 
-To learn more about Next.js, take a look at the following resources:
+```text
+src/lib/api.ts            Typed client: getSkills, getSkill, acceptSkill, rejectSkill, editSkill, resolveSkill,
+                          teachSkill, executeCommand, getExecutionHistory, uploadVideo (XHR with progress)
+src/lib/use-mic-recorder.ts, audio.ts   MediaRecorder capture → WAV → base64 sent to the backend (Gemini/Groq STT)
+src/lib/privacy-settings.ts             Privacy toggle + copy
+src/lib/backend-fetch.ts, proxy-config.ts   Server-side proxy helpers
+src/components/app/       AppShell, SidebarNav, PageHeader, VoiceCommand, VoiceComposer
+src/components/teach/     Upload and voice teaching flows, success/review screen
+src/components/ui/        Button, Card, Badge, Input, Container, Icons, Markdown
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Not implemented
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Chat history / multiple conversations, authentication, user profile ("CopyCat remembers"), theme switching, Sarvam voice.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`FRONTEND_SPEC.md` and `PHASE_1_INSPECTION.md` are the original build specification and the initial inspection report; they describe how the frontend was planned, not its current state.

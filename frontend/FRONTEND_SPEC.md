@@ -1,3 +1,5 @@
+> **Historical document.** Written during the initial frontend build; routes and status below may be outdated. See [README.md](README.md) for the current state.
+
 # CopyCat Frontend Specification
 
 ## 1. Purpose of This Document
