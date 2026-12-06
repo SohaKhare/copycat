@@ -466,3 +466,17 @@ export function uploadVideo(
  * `ExecutionHistoryItem`. Kept as an alias so existing imports keep working.
  */
 export type ExecutionHistoryItem = ExecutionHistoryRecord;
+
+/** GET/PUT /settings/workspace — folder CopyCat may use for file operations. */
+export type WorkspaceSetting = { path: string; exists: boolean };
+
+export function getWorkspaceSetting(): Promise<WorkspaceSetting> {
+  return requestJson<WorkspaceSetting>("/settings/workspace");
+}
+
+export function setWorkspaceSetting(path: string): Promise<WorkspaceSetting> {
+  return requestJson<WorkspaceSetting>("/settings/workspace", {
+    method: "PUT",
+    body: JSON.stringify({ path }),
+  });
+}

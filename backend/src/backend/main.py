@@ -43,6 +43,8 @@ from backend.storage.execution_history import (
 )
 from backend.executors.browser import prewarm_browser_session
 from backend.env_config import get_cors_allowed_origins
+from backend.workspace import WorkspaceError, get_workspace, set_workspace
+from pydantic import BaseModel
 
 
 app = FastAPI(
@@ -776,6 +778,27 @@ def get_execution_history_item(
         )
 
     return execution
+
+
+class WorkspaceRequest(BaseModel):
+    path: str
+
+
+@app.get("/settings/workspace")
+def read_workspace_setting():
+    workspace = get_workspace()
+    return {"path": str(workspace), "exists": workspace.is_dir()}
+
+
+@app.put("/settings/workspace")
+def update_workspace_setting(request: WorkspaceRequest):
+    try:
+        workspace = set_workspace(request.path)
+    except WorkspaceError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    log.info("workspace set to %s", workspace)
+    return {"path": str(workspace), "exists": True}
 
 
 @app.get("/test-gemini")

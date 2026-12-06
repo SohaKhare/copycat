@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 
 from backend.ai.gemini_client import call_gemini
+from backend.workspace import get_workspace
 from backend.models.execution import (
     ExecutionPlan,
     ExecutionPlanStep,
@@ -18,9 +19,6 @@ load_dotenv()
 PLANNER_MODEL = os.getenv("PLANNER_MODEL", "gemini-3.1-flash-lite")
 
 
-WORKSPACE_PATH = (
-    r"D:\hackathons\gemini-hackdays\Workspace"
-)
 
 
 def create_execution_plan(
@@ -73,7 +71,7 @@ RESOLVED PARAMETERS:
 
 EXECUTION WORKSPACE:
 
-{WORKSPACE_PATH}
+{get_workspace()}
 
 IMPORTANT SAFETY RULE:
 

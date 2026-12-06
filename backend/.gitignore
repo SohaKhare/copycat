@@ -24,3 +24,5 @@ log.txt.*
 # IDE files
 .vscode/
 .idea/
+# Local settings (workspace folder)
+.copycat/

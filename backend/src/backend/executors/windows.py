@@ -1,15 +1,11 @@
 from pathlib import Path
 import shutil
 
+from backend.workspace import get_workspace
 from backend.models.execution import (
     ExecutionPlan,
     ExecutionResult,
 )
-
-
-WORKSPACE = Path(
-    r"D:\hackathons\gemini-hackdays\Workspace"
-).resolve()
 
 
 def get_safe_path(
@@ -23,11 +19,11 @@ def get_safe_path(
     """
 
     requested_path = (
-        WORKSPACE / relative_path
+        get_workspace() / relative_path
     ).resolve()
 
-    if requested_path != WORKSPACE:
-        if WORKSPACE not in requested_path.parents:
+    if requested_path != get_workspace():
+        if get_workspace() not in requested_path.parents:
             raise ValueError(
                 "Operation outside the allowed "
                 "workspace is not permitted."
@@ -73,7 +69,7 @@ def execute_windows_plan(
             ),
             skill_id=plan.skill_id,
             details={
-                "workspace": str(WORKSPACE),
+                "workspace": str(get_workspace()),
                 "steps": step_results,
             },
         )
@@ -88,7 +84,7 @@ def execute_windows_plan(
             ),
             skill_id=plan.skill_id,
             details={
-                "workspace": str(WORKSPACE),
+                "workspace": str(get_workspace()),
                 "completed_steps": step_results,
             },
         )
@@ -278,7 +274,7 @@ def rename_folder(
         source_path.parent / new_name
     ).resolve()
 
-    if WORKSPACE not in destination_path.parents:
+    if get_workspace() not in destination_path.parents:
         raise ValueError(
             "Destination is outside the "
             "allowed workspace."
