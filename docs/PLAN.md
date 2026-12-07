@@ -50,7 +50,7 @@ Today the Windows path is hardcoded (`D:\hackathons\gemini-hackdays\Workspace`) 
 
 | Phase | Goal | Key work | Done when |
 | --- | --- | --- | --- |
-| A — Foundations (1 wk) | Make it configurable & shippable | Workspace setting (§4), `.env.example` (done), Supabase schema (`supabase/schema.sql`, done), migrations, CI (lint, type-check, pytest), tests for resolver/orchestrator/executors | Fresh clone runs end-to-end from docs; path is user-chosen |
+| A — Foundations (1 wk) | Make it configurable & shippable | Workspace setting (§4), `.env.example` (done), Supabase schema (`supabase/schema.sql`, done), migrations, CI (`.github/workflows/ci.yml`, done), tests for resolver/orchestrator | Fresh clone runs end-to-end from docs; path is user-chosen |
 | A2 — BYOK providers | Any AI, user's own key | **Done:** provider store, LiteLLM routing + failover, Settings UI, key masking | Add OpenAI/Anthropic/Ollama key in UI and teach + run a skill |
 | B — Auth & data (1 wk) | Multi-user | Supabase Auth, `user_id` on skills/history, RLS | Two users cannot see each other's skills |
 | C — Chat & memory (1.5 wk) | Conversational product | `chats`/`chat_messages`, 10-message window + summary, New chat UI, profile facts + Forget | Follow-up commands use context |
