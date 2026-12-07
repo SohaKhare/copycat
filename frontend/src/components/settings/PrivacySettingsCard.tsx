@@ -46,7 +46,10 @@ export function PrivacySettingsCard() {
   const [enabled, setEnabled] = useState(true);
   const [hydrated, setHydrated] = useState(false);
 
+  // localStorage is only readable in the browser, so the saved value is loaded
+  // after hydration (rendering it during SSR would cause a mismatch).
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setEnabled(getHidePersonalDetails());
     setHydrated(true);
   }, []);
