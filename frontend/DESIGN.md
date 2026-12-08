@@ -19,16 +19,16 @@ All colours are CSS variables defined once in `globals.css`; components use the 
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--bg` | `#FBFAF8` | `#191817` | App background |
-| `--sidebar` | `#F6F4F0` | `#1F1E1C` | Navigation rail |
+| `--bg` | `#FCF8F2` | `#191817` | App background |
+| `--sidebar` | `#F7F1E8` | `#1F1E1C` | Navigation rail |
 | `--surface` | `#FFFFFF` | `#232220` | Cards, inputs, message bubbles |
-| `--hover` | `#F1EEE9` | `#2C2B28` | Hover and selected rows |
-| `--border` | `#E8E4DD` | `#34322F` | Default 1px borders |
+| `--hover` | `#F1E9DD` | `#2C2B28` | Hover and selected rows |
+| `--border` | `#E9DFD0` | `#34322F` | Default 1px borders |
 | `--text` | `#2B2926` | `#ECEAE6` | Primary text |
 | `--text-2` | `#6B665F` | `#A8A29A` | Secondary text |
 | `--text-3` | `#9A948B` | `#7C766E` | Hints, timestamps (not for essential text) |
-| `--accent` | `#2F6FDE` | `#6F9BFF` | Primary action, links, focus ring, selected state |
-| `--accent-soft` | `#E8F0FD` | `#22304D` | Selected background, info chips |
+| `--accent` | `#C94A17` | `#FF8D57` | Primary action, links, focus ring, selected state |
+| `--accent-soft` | `#FDE9DB` | `#3A2418` | Selected background, info chips |
 | `--success` | `#2E7D5B` | `#5DBB92` | Succeeded |
 | `--warning` | `#B26A00` | `#E0A340` | Needs attention |
 | `--danger` | `#C23B32` | `#F0746B` | Failed, destructive |
@@ -37,7 +37,7 @@ Contrast: `--text` and `--text-2` on `--bg`/`--surface` meet 4.5:1; `--accent` o
 
 ## 3. Typography
 
-One typeface: **Inter** (system sans fallback). Monospace (Geist Mono) only for paths, code and IDs. No second display font.
+One typeface: **IBM Plex Sans** (system sans fallback), chosen over the default-Inter look. **IBM Plex Mono** only for paths, code, step numbers and IDs. No display or serif font.
 
 | Role | Size / line | Weight |
 | --- | --- | --- |
@@ -94,3 +94,11 @@ Short and honest: one headline, one screenshot of the real app, three steps (Sho
 - Use tokens, never hard-coded colours, sizes or shadows.
 - Build the empty, loading and error state with the screen, not afterwards.
 - Check light and dark, 375px and 1280px, keyboard only, before opening a PR.
+
+## 11. Identity and anti-generic rules
+
+- **Wordmark:** plain text "CopyCat", semibold, no logo tile or symbol.
+- **Cat theme:** one flat cat-head silhouette in `--accent` marks the assistant (beside replies, larger on the empty chat state). Nothing else is cat-themed. Keep it slight.
+- **Flat:** no gradients, glows, glass blur or decorative shadows. Separate regions with 1px borders. One solid accent colour.
+- **Layout:** left-aligned, asymmetric landing hero beside real content (a taught skill with its recorded steps and a real path), not placeholder text or centred stacks.
+- **Motion:** only colour, border and shadow transitions (180ms). No entrance animations or looping effects.
