@@ -5,11 +5,12 @@ from asyncio import to_thread
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from google.genai.errors import ClientError, ServerError
 
+from backend.auth import User, current_user
 from backend.logging_setup import log
 from backend.voice.command_bridge import run_command
 from backend.voice.live_agent import VoiceSession
@@ -62,6 +63,9 @@ app = FastAPI(
     title="CopyCat API",
     description="Teach AI by showing.",
     version="0.3.0",
+    # Every route needs a signed-in user unless it is in auth.PUBLIC_PATHS.
+    # New endpoints are therefore protected by default.
+    dependencies=[Depends(current_user)],
 )
 
 app.add_middleware(
@@ -151,6 +155,7 @@ def _parse_privacy_filter_flag(value: str) -> bool:
 async def upload_video(
     file: UploadFile = File(...),
     privacy_filter: str = Form(default="true"),
+    user: User = Depends(current_user),
 ):
 
     if not file.content_type or not file.content_type.startswith("video/"):
@@ -217,7 +222,7 @@ async def upload_video(
                 tested=False,
             )
 
-            created_skill = create_skill(skill)
+            created_skill = create_skill(skill, user_id=user.id)
 
             saved_skills.append(created_skill)
 
@@ -267,7 +272,7 @@ async def upload_video(
     }
 
 
-def _persist_candidate_skills(analysis) -> list:
+def _persist_candidate_skills(analysis, user_id: str | None) -> list:
     saved_skills = []
     for candidate_skill in analysis.candidate_skills:
         skill = Skill(
@@ -279,12 +284,15 @@ def _persist_candidate_skills(analysis) -> list:
             status="pending",
             tested=False,
         )
-        saved_skills.append(create_skill(skill))
+        saved_skills.append(create_skill(skill, user_id=user_id))
     return saved_skills
 
 
 @app.post("/teach-skill")
-def teach_skill_from_description(request: ExecuteRequest):
+def teach_skill_from_description(
+    request: ExecuteRequest,
+    user: User = Depends(current_user),
+):
     """Create a pending skill from a spoken or typed workflow description."""
 
     if request.audio_b64:
@@ -341,7 +349,7 @@ def teach_skill_from_description(request: ExecuteRequest):
 
     try:
         analysis = analyze_description(description)
-        saved_skills = _persist_candidate_skills(analysis)
+        saved_skills = _persist_candidate_skills(analysis, user.id)
     except ValueError as error:
         log.warning("/teach-skill rejected: %s", error)
         raise HTTPException(status_code=400, detail=str(error))
@@ -385,14 +393,14 @@ def teach_skill_from_description(request: ExecuteRequest):
 
 
 @app.get("/skills")
-def get_all_skills():
-    return get_skills()
+def get_all_skills(user: User = Depends(current_user)):
+    return get_skills(user_id=user.id)
 
 
 @app.get("/skills/{skill_id}")
-def get_skill_by_id(skill_id: str):
+def get_skill_by_id(skill_id: str, user: User = Depends(current_user)):
 
-    skill = get_skill(skill_id)
+    skill = get_skill(skill_id, user_id=user.id)
 
     if skill is None:
         raise HTTPException(
@@ -404,13 +412,14 @@ def get_skill_by_id(skill_id: str):
 
 
 @app.post("/skills/{skill_id}/accept")
-def accept_skill(skill_id: str):
+def accept_skill(skill_id: str, user: User = Depends(current_user)):
 
     skill = update_skill(
         skill_id,
         {
             "status": "accepted"
-        }
+        },
+        user_id=user.id,
     )
 
     if skill is None:
@@ -426,13 +435,14 @@ def accept_skill(skill_id: str):
 
 
 @app.post("/skills/{skill_id}/reject")
-def reject_skill(skill_id: str):
+def reject_skill(skill_id: str, user: User = Depends(current_user)):
 
     skill = update_skill(
         skill_id,
         {
             "status": "rejected"
-        }
+        },
+        user_id=user.id,
     )
 
     if skill is None:
@@ -451,9 +461,10 @@ def reject_skill(skill_id: str):
 def edit_skill(
     skill_id: str,
     updated_data: EditSkillRequest,
+    user: User = Depends(current_user),
 ):
 
-    existing_skill = get_skill(skill_id)
+    existing_skill = get_skill(skill_id, user_id=user.id)
 
     if existing_skill is None:
         raise HTTPException(
@@ -473,7 +484,8 @@ def edit_skill(
 
     skill = update_skill(
         skill_id,
-        update_data
+        update_data,
+        user_id=user.id,
     )
 
     return {
@@ -483,13 +495,14 @@ def edit_skill(
 
 
 @app.post("/skills/{skill_id}/tested")
-def mark_skill_tested(skill_id: str):
+def mark_skill_tested(skill_id: str, user: User = Depends(current_user)):
 
     skill = update_skill(
         skill_id,
         {
             "tested": True
-        }
+        },
+        user_id=user.id,
     )
 
     if skill is None:
@@ -505,9 +518,9 @@ def mark_skill_tested(skill_id: str):
 
 
 @app.delete("/skills/{skill_id}")
-def remove_skill(skill_id: str):
+def remove_skill(skill_id: str, user: User = Depends(current_user)):
 
-    deleted = delete_skill(skill_id)
+    deleted = delete_skill(skill_id, user_id=user.id)
 
     if not deleted:
         raise HTTPException(
@@ -524,9 +537,10 @@ def remove_skill(skill_id: str):
 @app.post("/resolve-skill")
 def resolve_user_skill(
     request: ExecuteRequest,
+    user: User = Depends(current_user),
 ):
 
-    accepted_skills = get_accepted_skills()
+    accepted_skills = get_accepted_skills(user_id=user.id)
 
     if not accepted_skills:
         raise HTTPException(
@@ -636,6 +650,7 @@ def _voice_fields(
 @app.post("/execute")
 def execute_user_command(
     request: ExecuteRequest,
+    user: User = Depends(current_user),
 ):
     if request.audio_b64:
         try:
@@ -695,7 +710,7 @@ def execute_user_command(
 
     log.info("/execute [%s] command=%r", request.modality, command)
 
-    accepted_skills = get_accepted_skills()
+    accepted_skills = get_accepted_skills(user_id=user.id)
 
     if not accepted_skills:
         raise HTTPException(
@@ -707,6 +722,7 @@ def execute_user_command(
         pipeline_result = run_command(
             command=command,
             modality=request.modality,
+            user_id=user.id,
         )
 
     except HTTPException:
@@ -791,16 +807,18 @@ def execute_user_command(
 
 
 @app.get("/execution-history")
-def get_all_execution_history():
-    return get_execution_history()
+def get_all_execution_history(user: User = Depends(current_user)):
+    return get_execution_history(user_id=user.id)
 
 
 @app.get("/execution-history/{execution_id}")
 def get_execution_history_item(
     execution_id: str,
+    user: User = Depends(current_user),
 ):
     execution = get_execution(
-        execution_id
+        execution_id,
+        user_id=user.id,
     )
 
     if execution is None:
@@ -921,7 +939,7 @@ def test_gemini_connection():
 
 
 @app.post("/voice/start")
-def start_voice_session():
+def start_voice_session(user: User = Depends(current_user)):
     global _voice_session, _voice_task
 
     if _voice_task and not _voice_task.done():
@@ -930,7 +948,7 @@ def start_voice_session():
             detail="A voice session is already running.",
         )
 
-    _voice_session = VoiceSession()
+    _voice_session = VoiceSession(user_id=user.id)
     _voice_task = asyncio.create_task(_voice_session.run())
 
     return {"message": "Voice session started. Talk to CopyCat."}

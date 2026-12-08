@@ -21,7 +21,7 @@ Target user: a non-technical individual (student, freelancer, small-office worke
 
 Differentiators already in the code: multi-skill composition, local OCR redaction before any frame leaves the machine, voice in/out, permission gate on risky browser clicks.
 
-Honest weaknesses: browser skills are re-interpreted by an LLM each run (non-deterministic); file executor only supports 6 verbs; no auth/multi-user; no chat memory; single-model dependence (Gemini/Groq).
+Honest weaknesses: browser skills are re-interpreted by an LLM each run (non-deterministic); file executor only supports 6 verbs; no chat memory; single-model dependence (Gemini/Groq).
 
 Sources: [Zapier n8n vs Power Automate](https://zapier.com/blog/n8n-vs-power-automate/), [Zapier Power Automate vs UiPath](https://zapier.com/blog/power-automate-vs-uipath/), [Salesforce GPA](https://www.salesforce.com/blog/gpa-gui-process-automation/), [ShowUI-Aloha](https://arxiv.org/html/2601.07181), [Watch & Learn](https://arxiv.org/html/2510.04673v3), [Skyvern vs Browser Use](https://www.skyvern.com/blog/browser-use-alternatives/), [Autotab (YC)](https://www.ycombinator.com/launches/Nsm-autotab-the-first-ai-agent-you-onboard-not-integrate).
 
@@ -52,7 +52,7 @@ Today the Windows path is hardcoded (`D:\hackathons\gemini-hackdays\Workspace`) 
 | --- | --- | --- | --- |
 | A — Foundations (1 wk) | Make it configurable & shippable | Workspace setting (§4), `.env.example` (done), Supabase schema (`supabase/schema.sql`, done), migrations, CI (`.github/workflows/ci.yml`, done), tests for resolver/orchestrator | Fresh clone runs end-to-end from docs; path is user-chosen |
 | A2 — BYOK providers | Any AI, user's own key | **Done:** provider store, LiteLLM routing + failover, Settings UI, key masking | Add OpenAI/Anthropic/Ollama key in UI and teach + run a skill |
-| B — Auth & data (1 wk) | Multi-user | Supabase Auth, `user_id` on skills/history, RLS | Two users cannot see each other's skills |
+| B — Auth & data (1 wk) | Multi-user | **Done:** Supabase magic-link sign-in, `user_id` on skills/history, RLS, token check on every route (`AUTH_DISABLED` for single-user). Left: per-user settings in Supabase | Two users cannot see each other's skills |
 | C — Chat & memory (1.5 wk) | Conversational product | `chats`/`chat_messages`, 10-message window + summary, New chat UI, profile facts + Forget | Follow-up commands use context |
 | D — Reliability (2 wk) | Trust the runs | Plan preview/confirm, per-step verification, undo for file ops, richer file verbs (copy, delete-to-trash, zip, rename file), run logs in UI, replay-from-failure | Success rate measured on a fixed task suite |
 | E — Form-fill & parameters (1 wk) | Killer use case | `skill_type`, field-level steps, parameter extraction from command/profile | Same form filled with different values |

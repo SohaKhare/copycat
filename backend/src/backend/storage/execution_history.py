@@ -1,4 +1,14 @@
+"""Execution history persistence, always scoped to one user.
+
+``user_id`` is required and keyword-only; ``None`` means auth is disabled
+(single-user mode) and rows are not scoped.
+"""
+
 from backend.database.supabase import supabase
+
+
+def _scoped(query, user_id: str | None):
+    return query.eq("user_id", user_id) if user_id else query
 
 
 def save_execution(
@@ -9,6 +19,8 @@ def save_execution(
     success: bool,
     execution_plan: dict,
     execution_result: dict,
+    *,
+    user_id: str | None,
 ):
     """
     Save an execution record to Supabase.
@@ -23,6 +35,8 @@ def save_execution(
         "execution_plan": execution_plan,
         "execution_result": execution_result,
     }
+    if user_id:
+        data["user_id"] = user_id
 
     response = (
         supabase
@@ -34,16 +48,14 @@ def save_execution(
     return response.data[0]
 
 
-def get_execution_history():
+def get_execution_history(*, user_id: str | None):
     """
     Retrieve execution history,
     newest first.
     """
 
     response = (
-        supabase
-        .table("execution_history")
-        .select("*")
+        _scoped(supabase.table("execution_history").select("*"), user_id)
         .order(
             "created_at",
             desc=True,
@@ -56,15 +68,15 @@ def get_execution_history():
 
 def get_execution(
     execution_id: str,
+    *,
+    user_id: str | None,
 ):
     """
     Retrieve one execution record.
     """
 
     response = (
-        supabase
-        .table("execution_history")
-        .select("*")
+        _scoped(supabase.table("execution_history").select("*"), user_id)
         .eq(
             "id",
             execution_id,

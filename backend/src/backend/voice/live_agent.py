@@ -72,7 +72,9 @@ CONFIG = types.LiveConnectConfig(
 
 
 class VoiceSession:
-    def __init__(self):
+    def __init__(self, user_id: str | None = None):
+        # Whose skills a spoken command may run (None = auth disabled).
+        self.user_id = user_id
         self.audio_in_queue = None
         self.out_queue = None
         self.session = None
@@ -116,7 +118,9 @@ class VoiceSession:
             # run_command is sync and the browser executor spins up its own
             # event loop internally - can't call it directly inside this
             # already-running loop, so hand it off to a thread.
-            result = await asyncio.to_thread(run_command, command, "voice")
+            result = await asyncio.to_thread(
+                run_command, command, "voice", user_id=self.user_id
+            )
 
             print(f"[command done] {result.reply.speakable}\n")
 

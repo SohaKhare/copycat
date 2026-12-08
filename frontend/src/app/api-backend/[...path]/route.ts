@@ -23,6 +23,9 @@ async function proxyRequest(
     headers["content-type"] = contentType;
   }
 
+  const authorization = request.headers.get("authorization");
+  if (authorization) headers["authorization"] = authorization;
+
   try {
     const upstream = await fetchBackend(backendPath, {
       method: request.method,

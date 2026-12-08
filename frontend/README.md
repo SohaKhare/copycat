@@ -31,7 +31,9 @@ src/lib/api.ts            Typed client: getSkills, getSkill, acceptSkill, reject
                           teachSkill, executeCommand, getExecutionHistory, uploadVideo (XHR with progress)
 src/lib/use-mic-recorder.ts, audio.ts   MediaRecorder capture → WAV → base64 sent to the backend (Gemini/Groq STT)
 src/lib/privacy-settings.ts             Privacy toggle + copy
-src/lib/backend-fetch.ts, proxy-config.ts   Server-side proxy helpers
+src/lib/backend-fetch.ts, proxy-config.ts   Server-side proxy helpers (forward the Authorization header)
+src/lib/supabase.ts       Supabase client (magic-link sign-in, access token, sign-out)
+src/app/login/            Magic-link sign-in page; src/components/app/AuthGate.tsx guards /app/*
 src/components/app/       AppShell, SidebarNav, PageHeader, VoiceCommand, VoiceComposer
 src/components/teach/     Upload and voice teaching flows, success/review screen
 src/components/ui/        Button, Card, Badge, Input, Container, Icons, Markdown
@@ -39,6 +41,6 @@ src/components/ui/        Button, Card, Badge, Input, Container, Icons, Markdown
 
 ## Not implemented
 
-Chat history / multiple conversations, authentication, user profile ("CopyCat remembers"), theme switching, Sarvam voice.
+Chat history / multiple conversations, user profile ("CopyCat remembers"), theme switching, Sarvam voice.
 
 `FRONTEND_SPEC.md` and `PHASE_1_INSPECTION.md` are the original build specification and the initial inspection report; they describe how the frontend was planned, not its current state.

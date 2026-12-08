@@ -15,6 +15,8 @@
  * unless NEXT_PUBLIC_API_URL points directly at a CORS-enabled backend.
  */
 
+import { getAccessToken, signOutAndRedirect } from "@/lib/supabase";
+
 const API_PROXY_PREFIX = "/api-backend";
 const DIRECT_API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
@@ -252,13 +254,15 @@ async function requestJson<T>(
   options: RequestInit = {},
 ): Promise<T> {
   let response: Response;
+  const token = await getAccessToken();
   try {
     response = await fetch(apiUrl(path), {
+      ...options,
       headers: {
         "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },
-      ...options,
     });
   } catch {
     throw new ApiError(
@@ -275,6 +279,10 @@ async function requestJson<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      // Session expired or revoked: clear it and go back to sign-in.
+      void signOutAndRedirect();
+    }
     if (response.status === 503) {
       throw new ApiError(
         503,
@@ -375,9 +383,12 @@ export function uploadVideo(
 ): Promise<UploadVideoResponse> {
   const { onProgress, signal, privacyFilter = true } = options;
 
-  return new Promise((resolve, reject) => {
+  return getAccessToken().then(
+    (token) =>
+      new Promise<UploadVideoResponse>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", apiUrl("/upload-video"));
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
 
     const onAbort = () => xhr.abort();
     signal?.addEventListener("abort", onAbort);
@@ -435,6 +446,7 @@ export function uploadVideo(
         return;
       }
 
+      if (xhr.status === 401) void signOutAndRedirect();
       reject(new ApiError(xhr.status, messageFromErrorBody(body, xhr.status)));
     };
 
@@ -457,7 +469,8 @@ export function uploadVideo(
     formData.append("file", file, file.name);
     formData.append("privacy_filter", privacyFilter ? "true" : "false");
     xhr.send(formData);
-  });
+      }),
+  );
 }
 
 /**

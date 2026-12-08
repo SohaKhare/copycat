@@ -46,6 +46,7 @@ def orchestrate_skills(
     command: str,
     resolution: ResolveSkillsResult,
     modality: Modality,
+    user_id: str | None,
     skills_by_id: dict[str, dict] | None = None,
 ) -> OrchestrationResult:
     skills_by_id = skills_by_id or {}
@@ -85,6 +86,7 @@ def orchestrate_skills(
                 ordered_items=ordered_items,
                 skills_by_id=skills_by_id,
                 browser_session=browser_session,
+                user_id=user_id,
             )
         else:
             runs, stopped_at_order = _execute_sequential_skills(
@@ -93,6 +95,7 @@ def orchestrate_skills(
                 ordered_items=ordered_items,
                 skills_by_id=skills_by_id,
                 browser_session=browser_session,
+                user_id=user_id,
             )
     finally:
         if browser_session is not None:
@@ -132,6 +135,7 @@ def _execute_merged_browser_skills(
     ordered_items: list[ResolvedSkillItem],
     skills_by_id: dict[str, dict],
     browser_session: BrowserExecutionSession | None,
+    user_id: str | None,
 ) -> tuple[list[SkillRunResult], int | None]:
     if browser_session is None:
         raise RuntimeError("Merged browser skills require a browser session.")
@@ -171,6 +175,7 @@ def _execute_merged_browser_skills(
             success=compound_result.success,
             execution_plan=audit_plan.model_dump(),
             execution_result=per_skill_result.model_dump(),
+            user_id=user_id,
         )
         runs.append(
             SkillRunResult(
@@ -199,6 +204,7 @@ def _execute_sequential_skills(
     ordered_items: list[ResolvedSkillItem],
     skills_by_id: dict[str, dict],
     browser_session: BrowserExecutionSession | None,
+    user_id: str | None,
 ) -> tuple[list[SkillRunResult], int | None]:
     runs: list[SkillRunResult] = []
     stopped_at_order: int | None = None
@@ -235,6 +241,7 @@ def _execute_sequential_skills(
             success=execution_result.success,
             execution_plan=execution_plan.model_dump(),
             execution_result=execution_result.model_dump(),
+            user_id=user_id,
         )
 
         runs.append(

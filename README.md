@@ -20,7 +20,7 @@ Other docs: [docs/ROADMAP.md](docs/ROADMAP.md) (phase plan with current status),
 
 ## Quick start
 
-Prerequisites: [uv](https://docs.astral.sh/uv/), Node 20+, a Supabase project (run [supabase/schema.sql](supabase/schema.sql) in its SQL Editor), an API key for any AI provider (added in the app's Settings or in `backend/.env`).
+Prerequisites: [uv](https://docs.astral.sh/uv/), Node 20+, a Supabase project (run [supabase/schema.sql](supabase/schema.sql) in its SQL Editor; its Email provider handles magic-link sign-in), an API key for any AI provider (added in the app's Settings or in `backend/.env`).
 
 ```bash
 # Backend (http://localhost:8000)
@@ -33,17 +33,18 @@ uv run uvicorn backend.main:app --reload --app-dir src
 ```bash
 # Frontend (http://localhost:3000)
 cd frontend
-cp .env.example .env.local
+cp .env.example .env.local   # add the Supabase URL + anon key for sign-in
 npm install
 npm run dev
 ```
 
-Open <http://localhost:3000>, click through to `/app`, teach a skill, accept it, then run it from the dashboard.
+Open <http://localhost:3000>, click through to `/app`, sign in with your email (magic link; add `http://localhost:3000` under Supabase → Authentication → URL Configuration), teach a skill, accept it, then run it from the dashboard.
 
 ## Current implementation (summary)
 
 - **Teach** from a video upload (`POST /upload-video`) or a spoken/typed description (`POST /teach-skill`).
 - **Privacy filter** (on by default): local OCR (RapidOCR) finds emails, phone numbers, SSN/card/ID-like numbers and password labels in frames and covers them with black boxes before any frame goes to Gemini.
+- **Sign-in**: passwordless magic link (Supabase Auth); every API route requires a valid token, and skills/history are scoped to the signed-in user.
 - **Skill review**: pending → accepted/rejected, edit, mark tested, delete.
 - **Run** (`POST /execute`): Gemini resolves one *or several* accepted skills with order and parameters; the orchestrator plans and runs them in sequence, stopping at the first failure; every run is stored in `execution_history`.
 - **Executors**: `windows` and `macos` (sandboxed workspace file operations), `browser` (Google ADK agent driving Playwright MCP).
@@ -54,7 +55,7 @@ See the [backend](backend/README.md) and [frontend](frontend/README.md) READMEs 
 
 ## Known limitations
 
-- No authentication or `user_id`; all skills and history are global.
+- Sign-in is a Supabase magic link; skills and history are private per user. Settings (AI keys, workspace folder) are per machine, not per account. For a quick single-user run without sign-in set `AUTH_DISABLED=true` (backend) and `NEXT_PUBLIC_AUTH_DISABLED=true` (frontend).
 - File skills run in a workspace folder you choose in **Settings** (default `~/CopyCatWorkspace`). Linux has no file executor.
 - Commands are stateless — there is no chat/conversation context.
 - Intended distribution is clone-and-run (judges/developers), not a hosted app: file operations need the backend on the user's own machine.

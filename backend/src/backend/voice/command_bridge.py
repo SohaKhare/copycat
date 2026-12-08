@@ -37,6 +37,8 @@ class CommandPipelineResult:
 def run_command(
     command: str,
     modality: Modality = "voice",
+    *,
+    user_id: str | None,
 ) -> CommandPipelineResult:
     """
     Runs `command` through the same pipeline as POST /execute.
@@ -46,7 +48,7 @@ def run_command(
     (like the voice session), never directly inside a running event loop.
     """
 
-    accepted_skills = get_accepted_skills()
+    accepted_skills = get_accepted_skills(user_id=user_id)
 
     if not accepted_skills:
         reply = build_user_reply(
@@ -86,6 +88,7 @@ def run_command(
         command=command,
         resolution=resolution,
         modality=modality,
+        user_id=user_id,
         skills_by_id=skills_by_id,
     )
     orchestrate_ms = (time.monotonic() - orchestrate_started) * 1000

@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconMenu, IconX } from "@/components/ui/Icons";
+import { AccountBadge } from "./AccountBadge";
 import { SidebarNav } from "./SidebarNav";
 
 /**
@@ -75,6 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           CopyCat
         </Link>
         <SidebarNav className="flex flex-1 flex-col" />
+        <AccountBadge />
       </aside>
 
       {/* Mobile navigation drawer */}
@@ -108,6 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="flex flex-1 flex-col"
               onNavigate={() => setDrawerOpen(false)}
             />
+            <AccountBadge />
           </div>
         </div>
       )}

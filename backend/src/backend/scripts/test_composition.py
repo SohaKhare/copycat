@@ -40,7 +40,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    accepted = get_accepted_skills()
+    accepted = get_accepted_skills(user_id=None)
     if not accepted:
         print("No accepted skills found. Accept at least one skill first.")
         return 1

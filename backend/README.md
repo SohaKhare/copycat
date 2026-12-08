@@ -35,7 +35,8 @@ Open **Settings → AI providers** and add any provider: Gemini, OpenAI, Anthrop
 
 | Variable | Purpose |
 | --- | --- |
-| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | **Required.** Process fails at import without them. |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | **Required.** Process fails at import without them. The same project also does sign-in (see Auth). |
+| `AUTH_DISABLED=true` | Skip sign-in: every request is one anonymous local user and data is not scoped. Single-user dev only; pair with `NEXT_PUBLIC_AUTH_DISABLED=true` in the frontend. |
 | `GEMINI_API_KEY`, `GEMINI_API_KEY_2…N`, or `GEMINI_API_KEYS` (comma-separated) | Optional now — you can add providers in Settings instead. Gemini keys, tried in order on 429/5xx. |
 | `GROQ_API_KEY`, `GROQ_MODEL` | Optional; treated as a provider placed after Gemini (Groq Whisper is used for speech-to-text). |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MODEL_NAME` | Optional alternative models for the browser agent (`gemini/…`, `groq/…`, `anthropic/…`, `openai/…`). |
@@ -80,11 +81,20 @@ voice/live_agent.py      Desktop Gemini Live + PyAudio session (experimental, no
 scripts/test_composition.py    Manual multi-skill composition checks
 ```
 
+## Auth
+
+Sign-in is a Supabase Auth **magic link**, done by the frontend. It sends the session's access token as `Authorization: Bearer <jwt>`. [`auth.py`](src/backend/auth.py) asks Supabase to validate the token (`auth.get_user`), so it works with both legacy and asymmetric JWT keys and needs no extra secret. Verified tokens are cached for 60 s.
+
+- Every route requires a valid token except `GET /` and `GET /health` (the dependency is registered on the whole app, so new routes are protected by default). Missing/invalid token → `401`; Supabase unreachable → `503`.
+- Endpoints that touch data take `user: User = Depends(current_user)` and pass `user.id` to `storage/`, whose functions require a keyword-only `user_id` and filter every query by it (a forgotten argument is a `TypeError`, not a leak). Voice sessions and `run_command` carry the id too.
+- `AUTH_DISABLED=true` turns this off (`user.id` is `None`, no scoping).
+- `/settings/*` (AI keys, workspace folder) is machine-level state, but still needs a signed-in user.
+
 ## API
 
 | Method & path | Description |
 | --- | --- |
-| `GET /`, `GET /health` | Liveness. |
+| `GET /`, `GET /health` | Liveness (the only routes that need no token). |
 | `POST /upload-video` | multipart `file` (video/*) + `privacy_filter` (default `true`). Extracts frames, redacts, analyzes, saves **pending** skills. Returns `frames_extracted`, `privacy_filter_applied`, `privacy_regions_redacted`, `analysis`, `saved_skills`. |
 | `POST /teach-skill` | Body `{command}` or `{audio_b64, audio_format, modality}`. Creates pending skills from a described workflow. |
 | `GET /skills`, `GET /skills/{id}` | List / fetch skills. |
@@ -103,10 +113,10 @@ scripts/test_composition.py    Manual multi-skill composition checks
 
 Create the tables by running [`supabase/schema.sql`](../supabase/schema.sql) once in the Supabase SQL Editor (idempotent). Then put the project URL and **secret/service** key in `.env`.
 
-- `skills`: `id (uuid), name, description, steps (jsonb), environment (windows|macos|browser; unconstrained), confidence, status (pending|accepted|rejected), tested, created_at`
-- `execution_history`: `id (uuid), command, skill_id, skill_name, environment, success, execution_plan (jsonb), execution_result (jsonb), created_at` — `skill_id` has no foreign key, so deleting a skill keeps its history.
+- `skills`: `id (uuid), user_id, name, description, steps (jsonb), environment (windows|macos|browser; unconstrained), confidence, status (pending|accepted|rejected), tested, created_at`
+- `execution_history`: `id (uuid), user_id, command, skill_id, skill_name, environment, success, execution_plan (jsonb), execution_result (jsonb), created_at` — `skill_id` has no foreign key, so deleting a skill keeps its history.
 
-RLS is enabled with no policies; the backend uses the secret key. No `user_id` columns yet.
+Both tables have `user_id uuid references auth.users(id) on delete cascade`. RLS is enabled with policies that let a signed-in user touch only their own rows. The backend uses the secret key (bypasses RLS) and scopes queries itself. Rows created before auth have `user_id = null` and are hidden once auth is on; the comments in `schema.sql` show how to assign them to your user.
 
 ## How a command runs
 

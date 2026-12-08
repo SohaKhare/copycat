@@ -1,8 +1,19 @@
+"""Skill persistence, always scoped to one user.
+
+Every function takes a required keyword-only ``user_id`` (no default, so a
+forgotten argument is a TypeError, not a data leak). ``user_id=None`` means
+auth is disabled (single-user mode) and rows are not scoped.
+"""
+
 from backend.database.supabase import supabase
 from backend.models.skill import Skill
 
 
-def create_skill(skill: Skill):
+def _scoped(query, user_id: str | None):
+    return query.eq("user_id", user_id) if user_id else query
+
+
+def create_skill(skill: Skill, *, user_id: str | None):
     data = {
         "name": skill.name,
         "description": skill.description,
@@ -12,6 +23,8 @@ def create_skill(skill: Skill):
         "status": skill.status,
         "tested": skill.tested,
     }
+    if user_id:
+        data["user_id"] = user_id
 
     response = (
         supabase
@@ -23,11 +36,9 @@ def create_skill(skill: Skill):
     return response.data[0]
 
 
-def get_skills():
+def get_skills(*, user_id: str | None):
     response = (
-        supabase
-        .table("skills")
-        .select("*")
+        _scoped(supabase.table("skills").select("*"), user_id)
         .order("created_at", desc=True)
         .execute()
     )
@@ -35,11 +46,9 @@ def get_skills():
     return response.data
 
 
-def get_accepted_skills():
+def get_accepted_skills(*, user_id: str | None):
     response = (
-        supabase
-        .table("skills")
-        .select("*")
+        _scoped(supabase.table("skills").select("*"), user_id)
         .eq("status", "accepted")
         .execute()
     )
@@ -47,11 +56,9 @@ def get_accepted_skills():
     return response.data
 
 
-def get_skill(skill_id: str):
+def get_skill(skill_id: str, *, user_id: str | None):
     response = (
-        supabase
-        .table("skills")
-        .select("*")
+        _scoped(supabase.table("skills").select("*"), user_id)
         .eq("id", skill_id)
         .execute()
     )
@@ -62,11 +69,9 @@ def get_skill(skill_id: str):
     return response.data[0]
 
 
-def update_skill(skill_id: str, data: dict):
+def update_skill(skill_id: str, data: dict, *, user_id: str | None):
     response = (
-        supabase
-        .table("skills")
-        .update(data)
+        _scoped(supabase.table("skills").update(data), user_id)
         .eq("id", skill_id)
         .execute()
     )
@@ -77,11 +82,9 @@ def update_skill(skill_id: str, data: dict):
     return response.data[0]
 
 
-def delete_skill(skill_id: str):
+def delete_skill(skill_id: str, *, user_id: str | None):
     response = (
-        supabase
-        .table("skills")
-        .delete()
+        _scoped(supabase.table("skills").delete(), user_id)
         .eq("id", skill_id)
         .execute()
     )

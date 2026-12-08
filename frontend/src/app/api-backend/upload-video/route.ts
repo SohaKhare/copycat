@@ -20,9 +20,14 @@ export const maxDuration = 300;
 export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type");
 
+  const headers: Record<string, string> = {};
+  if (contentType) headers["content-type"] = contentType;
+  const authorization = request.headers.get("authorization");
+  if (authorization) headers["authorization"] = authorization;
+
   const init = {
     method: "POST",
-    headers: contentType ? { "content-type": contentType } : undefined,
+    headers,
     body: request.body,
     duplex: "half",
     signal: request.signal,

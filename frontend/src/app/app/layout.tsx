@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app/AppShell";
+import { AuthGate } from "@/components/app/AuthGate";
 
 /**
  * Application layout — FRONTEND_SPEC.md Phase 5.
@@ -8,5 +9,9 @@ import { AppShell } from "@/components/app/AppShell";
  * layout untouched.
  */
 export default function AppLayout({ children }: LayoutProps<"/app">) {
-  return <AppShell>{children}</AppShell>;
+  return (
+    <AuthGate>
+      <AppShell>{children}</AppShell>
+    </AuthGate>
+  );
 }
