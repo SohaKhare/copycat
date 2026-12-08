@@ -3,32 +3,35 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Shared button — CopyCat DESIGN.md §14.
+ * Shared button (DESIGN.md v2 §6).
  *
- * Only two variants by design ("Avoid excessive button styles"):
- *  - primary:   burgundy background, white text, darker hover
- *  - secondary: transparent, 1px ink border, warm beige hover
+ * primary   accent fill: the one main action in a view
+ * secondary surface + border
+ * ghost     no border, hover fill (toolbars, low-emphasis actions)
+ * danger    destructive actions
+ * Sizes: sm 32px, md 36px, lg 44px (touch-friendly).
  */
 
-type ButtonVariant = "primary" | "secondary" | "inverse";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "inverse";
 type ButtonSize = "sm" | "md" | "lg";
 
 const baseStyles =
-  "inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-50";
 
 const variantStyles: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-white hover:bg-accent-hover active:bg-accent-hover",
-  secondary: "border border-ink bg-transparent text-ink hover:bg-beige",
-  /* Inversion of primary for use on accent/dark section backgrounds
-     (e.g. the final CTA section). Kept to a single extra variant to
-     honor DESIGN.md §14 "Avoid excessive button styles". */
-  inverse: "bg-cream text-accent hover:bg-surface",
+  primary: "bg-accent text-on-accent hover:bg-accent-hover",
+  secondary:
+    "border border-line bg-surface text-ink shadow-card hover:bg-hover",
+  ghost: "text-ink-secondary hover:bg-hover hover:text-ink",
+  danger: "border border-error/40 bg-surface text-error hover:bg-error/10",
+  /* Kept so older call sites compile; same look as secondary. */
+  inverse: "border border-line bg-surface text-ink hover:bg-hover",
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: "h-9 px-4 text-small",
-  md: "h-11 px-6 text-base",
-  lg: "h-12 px-8 text-base",
+  sm: "h-8 px-3 text-small",
+  md: "h-9 px-4 text-small",
+  lg: "h-11 px-5 text-base",
 };
 
 type ButtonProps = ComponentProps<"button"> & {

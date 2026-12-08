@@ -56,7 +56,7 @@ export function VoiceComposer({
         aria-label={recording ? "Stop recording" : "Start recording"}
         aria-pressed={recording}
         className={cn(
-          "flex h-28 w-28 items-center justify-center rounded-full bg-accent text-white transition-colors duration-200 hover:bg-accent-hover disabled:opacity-40",
+          "flex h-28 w-28 items-center justify-center rounded-full bg-accent text-on-accent transition-colors duration-200 hover:bg-accent-hover disabled:opacity-40",
           recording && "animate-pulse-ring",
         )}
       >

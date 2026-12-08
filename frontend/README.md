@@ -17,12 +17,12 @@ npm run build && npm run lint
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Landing page (`components/landing/*`). |
-| `/app` | Dashboard: voice/text command box (`VoiceCommand`) → `POST /execute`; shows resolved skills, per-skill run results, reply text, and plays returned audio for voice turns. Supports `?command=` deep link. Recent activity and skills previews load live data (`DashboardPreviews`). |
-| `/app/teach` | Teach by video upload (progress, privacy toggle) or by voice/text description (`TeachUpload`, `TeachVoice`); `TeachSuccess` reviews candidate skills and offers "try saying this". |
+| `/` | Landing page (single file `app/page.tsx`). |
+| `/app` | Chat (home): text/voice composer → `POST /chats/{id}/message`; recent chats live in the sidebar. Supports `?ask=` prefill. |
+| `/app/teach` | "New skill": teach by video upload (progress, privacy toggle) or by voice/text description (`TeachUpload`, `TeachVoice`); `TeachSuccess` reviews candidate skills and offers "try saying this". |
 | `/app/skills` | List, accept, reject, edit, expand details of skills. |
 | `/app/activity` | Execution history with expandable details. |
-| `/app/settings` | AI providers (bring your own key), workspace folder (PUT /settings/workspace) and "Hide personal details in recordings" toggle (stored in `localStorage`, default on; sent as `privacy_filter` on upload). |
+| `/app/settings` | Side sections: Appearance (light/dark/system), AI providers (bring your own key), workspace folder (PUT /settings/workspace) and "Hide personal details in recordings" toggle (stored in `localStorage`, default on; sent as `privacy_filter` on upload). |
 
 ## Code map
 
@@ -34,11 +34,11 @@ src/lib/privacy-settings.ts             Privacy toggle + copy
 src/lib/backend-fetch.ts, proxy-config.ts   Server-side proxy helpers (forward the Authorization header)
 src/lib/supabase.ts       Supabase client (magic-link sign-in, access token, sign-out)
 src/app/login/            Magic-link sign-in page; src/components/app/AuthGate.tsx guards /app/*
-src/components/chat/      ChatView: chat list + New chat, message thread, text/voice composer (/app/chat)
+src/components/chat/      ChatView: message thread, run cards, suggestion chips, composer (/app)
 src/components/settings/MemoryCard.tsx   "CopyCat remembers" list with Forget
-src/components/app/       AppShell, SidebarNav, PageHeader, VoiceCommand, VoiceComposer
+src/components/app/       AppShell, SidebarNav, ChatsProvider, PageHeader, VoiceComposer
 src/components/teach/     Upload and voice teaching flows, success/review screen
-src/components/ui/        Button, Card, Badge, Input, Container, Icons, Markdown
+src/components/ui/        Button, Card, Badge, Input, Skeleton, EmptyState, ErrorBanner, Icons, Markdown
 ```
 
 ## Not implemented

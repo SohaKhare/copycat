@@ -1,115 +1,150 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ComponentType } from "react";
+import { useChats } from "@/components/app/ChatsProvider";
 import {
   IconActivity,
   IconChat,
-  IconDashboard,
+  IconPlus,
   IconSliders,
   IconSparkles,
-  IconUpload,
+  IconX,
 } from "@/components/ui/Icons";
 import { cn } from "@/lib/utils";
 
 /**
- * Application sidebar navigation — FRONTEND_SPEC.md Phase 5.
- *
- * Primary outcomes only (Dashboard, Teach CopyCat, My Skills, Activity),
- * with Settings separated below a divider. Atomic actions deliberately
- * stay out of navigation — CopyCat is centered on workflows and outcomes.
- *
- * Active state uses the accent-soft selected background from
- * DESIGN.md §5: clearly visible without being overly bright.
+ * Left rail content (DESIGN.md v2 §5): four destinations, New chat, and the
+ * recent chats. Used by the desktop rail and the mobile drawer.
  */
 
 type NavItem = {
   href: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
+  /** Extra paths that should also light this item up. */
+  also?: string[];
 };
 
-const PRIMARY_ITEMS: NavItem[] = [
-  { href: "/app", label: "Dashboard", icon: IconDashboard },
-  { href: "/app/chat", label: "Chat", icon: IconChat },
-  { href: "/app/teach", label: "Teach CopyCat", icon: IconUpload },
-  { href: "/app/skills", label: "My Skills", icon: IconSparkles },
+const ITEMS: NavItem[] = [
+  { href: "/app", label: "Chat", icon: IconChat },
+  { href: "/app/skills", label: "Skills", icon: IconSparkles, also: ["/app/teach"] },
   { href: "/app/activity", label: "Activity", icon: IconActivity },
+  { href: "/app/settings", label: "Settings", icon: IconSliders },
 ];
 
-const SETTINGS_ITEM: NavItem = {
-  href: "/app/settings",
-  label: "Settings",
-  icon: IconSliders,
-};
-
-function NavLink({
-  item,
-  active,
-  onNavigate,
-}: {
-  item: NavItem;
-  active: boolean;
-  onNavigate?: () => void;
-}) {
-  const Icon = item.icon;
-  return (
-    <Link
-      href={item.href}
-      onClick={onNavigate}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex items-center gap-3 rounded-md px-3 py-2 text-small font-medium transition-colors duration-200",
-        active
-          ? "bg-accent-soft text-accent"
-          : "text-ink-secondary hover:bg-surface hover:text-ink",
-      )}
-    >
-      <Icon className="h-[18px] w-[18px]" />
-      {item.label}
-    </Link>
-  );
+function isActive(pathname: string, item: NavItem): boolean {
+  if (item.href === "/app") return pathname === "/app";
+  return [item.href, ...(item.also ?? [])].some((p) => pathname.startsWith(p));
 }
 
 export function SidebarNav({
   onNavigate,
   className,
 }: {
-  /** Called after a link is clicked — closes the mobile drawer. */
+  /** Called after a link is chosen; closes the mobile drawer. */
   onNavigate?: () => void;
   className?: string;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { chats, activeId, openChat, removeChat } = useChats();
 
-  // Exact match for /app so it isn't active on /app/teach etc.
-  const isActive = (href: string) =>
-    href === "/app" ? pathname === "/app" : pathname.startsWith(href);
+  function go(chatId: string | null) {
+    openChat(chatId);
+    if (pathname !== "/app") router.push("/app");
+    onNavigate?.();
+  }
+
+  async function onDelete(chatId: string, title: string) {
+    if (!window.confirm(`Delete “${title}”? This can’t be undone.`)) return;
+    try {
+      await removeChat(chatId);
+    } catch {
+      window.alert("Couldn’t delete that chat. Please try again.");
+    }
+  }
 
   return (
-    <nav aria-label="Application" className={cn("flex flex-col", className)}>
-      <ul className="flex flex-col gap-1 p-4">
-        {PRIMARY_ITEMS.map((item) => (
-          <li key={item.href}>
-            <NavLink
-              item={item}
-              active={isActive(item.href)}
-              onNavigate={onNavigate}
-            />
-          </li>
-        ))}
+    <nav aria-label="Main" className={cn("flex min-h-0 flex-col", className)}>
+      <ul className="flex flex-col gap-0.5 px-3">
+        {ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = isActive(pathname, item);
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-small font-medium transition-colors duration-150",
+                  active
+                    ? "bg-hover text-ink"
+                    : "text-ink-secondary hover:bg-hover hover:text-ink",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
-      <div className="mt-auto border-t border-line p-4">
-        <ul className="flex flex-col gap-1">
-          <li>
-            <NavLink
-              item={SETTINGS_ITEM}
-              active={isActive(SETTINGS_ITEM.href)}
-              onNavigate={onNavigate}
-            />
-          </li>
-        </ul>
+
+      <div className="mt-4 px-3">
+        <button
+          type="button"
+          onClick={() => go(null)}
+          className="flex h-9 w-full items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-small font-medium text-ink shadow-card transition-colors duration-150 hover:bg-hover"
+        >
+          <IconPlus className="h-4 w-4" />
+          New chat
+        </button>
       </div>
+
+      <p className="mt-5 px-5 pb-1 text-caption font-medium text-ink-muted">
+        Recent
+      </p>
+      <ul className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        {chats === null && (
+          <li className="px-2.5 py-2 text-small text-ink-muted">Loading…</li>
+        )}
+        {chats && chats.length === 0 && (
+          <li className="px-2.5 py-2 text-small text-ink-muted">
+            No chats yet.
+          </li>
+        )}
+        {(chats ?? []).slice(0, 30).map((chat) => {
+          const current = pathname === "/app" && chat.id === activeId;
+          return (
+            <li key={chat.id} className="group relative">
+              <button
+                type="button"
+                onClick={() => go(chat.id)}
+                aria-current={current ? "true" : undefined}
+                className={cn(
+                  "h-8 w-full truncate rounded-md px-2.5 pr-8 text-left text-small transition-colors duration-150",
+                  current
+                    ? "bg-accent-soft font-medium text-accent"
+                    : "text-ink-secondary hover:bg-hover hover:text-ink",
+                )}
+              >
+                {chat.title}
+              </button>
+              <button
+                type="button"
+                onClick={() => void onDelete(chat.id, chat.title)}
+                aria-label={`Delete chat “${chat.title}”`}
+                className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-ink-muted opacity-0 transition-opacity duration-150 hover:text-error focus-visible:opacity-100 group-hover:opacity-100"
+              >
+                <IconX className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
   );
 }

@@ -63,7 +63,7 @@ export function PrivacySettingsCard() {
     <Card className="p-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <h2 className="font-heading text-h3 font-bold text-ink">
+          <h2 className="text-body-lg font-semibold text-ink">
             Recording privacy
           </h2>
           <p className="mt-2 max-w-2xl text-small text-ink-secondary">

@@ -2,11 +2,9 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Shared card — CopyCat DESIGN.md §16.
- *
- * Warm surface, thin border, 12px radius, generous padding, minimal shadow.
- * Cards must not be overused — only when grouping adds clarity.
- * Use `elevated` for elements that float above the page (modals, popovers).
+ * Shared card (DESIGN.md v2 §4): surface, 1px border, 10px radius.
+ * Borders carry the structure; `elevated` adds a soft shadow for things that
+ * float (menus, dialogs). Use cards sparingly: prefer list rows.
  */
 
 type CardProps = ComponentProps<"div"> & {

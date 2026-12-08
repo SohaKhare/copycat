@@ -38,7 +38,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:3000>, click through to `/app`, sign in with your email (magic link; add `http://localhost:3000` under Supabase → Authentication → URL Configuration), teach a skill, accept it, then run it from the dashboard.
+Open <http://localhost:3000>, click through to `/app`, sign in with your email (magic link; add `http://localhost:3000` under Supabase → Authentication → URL Configuration), teach a skill, accept it, then run it from Chat.
 
 ## Current implementation (summary)
 
@@ -58,5 +58,5 @@ See the [backend](backend/README.md) and [frontend](frontend/README.md) READMEs 
 
 - Sign-in is a Supabase magic link; skills and history are private per user. Settings (AI keys, workspace folder) are per machine, not per account. For a quick single-user run without sign-in set `AUTH_DISABLED=true` (backend) and `NEXT_PUBLIC_AUTH_DISABLED=true` (frontend).
 - File skills run in a workspace folder you choose in **Settings** (default `~/CopyCatWorkspace`). Linux has no file executor.
-- Context lives in **Chat** (`/app/chat`). Dashboard commands (`POST /execute`) are one-shot and stateless. Memory facts are extracted by the model, so they can be imperfect; review them in Settings.
+- Context lives in **Chat** (`/app`). Direct commands (`POST /execute`) are one-shot and stateless. Memory facts are extracted by the model, so they can be imperfect; review them in Settings.
 - Intended distribution is clone-and-run (judges/developers), not a hosted app: file operations need the backend on the user's own machine.

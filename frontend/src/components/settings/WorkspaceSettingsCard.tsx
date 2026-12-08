@@ -43,7 +43,7 @@ export function WorkspaceSettingsCard() {
 
   return (
     <Card className="p-6">
-      <h2 className="font-heading text-h3 font-bold text-ink">Workspace folder</h2>
+      <h2 className="text-body-lg font-semibold text-ink">Workspace folder</h2>
       <p className="mt-2 max-w-2xl text-small text-ink-secondary">
         CopyCat only reads, moves and creates files inside this folder. Paste the full path of a
         folder on the machine running the CopyCat backend; it is created if it doesn’t exist.

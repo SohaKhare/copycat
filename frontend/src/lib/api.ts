@@ -319,6 +319,12 @@ export function rejectSkill(skillId: string): Promise<SkillMutationResponse> {
   });
 }
 
+export function deleteSkill(skillId: string): Promise<void> {
+  return requestJson<unknown>(`/skills/${skillId}`, { method: "DELETE" }).then(
+    () => undefined,
+  );
+}
+
 export function editSkill(
   skillId: string,
   payload: EditSkillPayload,

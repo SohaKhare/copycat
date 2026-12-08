@@ -171,7 +171,7 @@ export function TeachUpload() {
             className={cn(
               "inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-small font-medium transition-colors duration-200",
               mode === "video"
-                ? "bg-accent text-white"
+                ? "bg-accent text-on-accent"
                 : "text-ink-secondary hover:bg-beige hover:text-ink",
             )}
           >
@@ -186,7 +186,7 @@ export function TeachUpload() {
             className={cn(
               "inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-small font-medium transition-colors duration-200",
               mode === "voice"
-                ? "bg-accent text-white"
+                ? "bg-accent text-on-accent"
                 : "text-ink-secondary hover:bg-beige hover:text-ink",
             )}
           >

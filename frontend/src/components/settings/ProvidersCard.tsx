@@ -57,7 +57,7 @@ export function ProvidersCard() {
 
   return (
     <Card className="p-6">
-      <h2 className="font-heading text-h3 font-bold text-ink">AI providers</h2>
+      <h2 className="text-body-lg font-semibold text-ink">AI providers</h2>
       <p className="mt-2 max-w-2xl text-small text-ink-secondary">
         Bring your own key. CopyCat tries providers from the top; if one fails or hits a limit it
         falls back to the next. Keys are stored only on the machine running the backend and are

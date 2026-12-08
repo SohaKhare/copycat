@@ -67,7 +67,7 @@ export function DefaultDropZone({
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
           <IconUpload className="h-6 w-6" />
         </span>
-        <p className="font-heading text-h3 font-bold text-ink">
+        <p className="text-body-lg font-semibold text-ink">
           Drop your recording here
         </p>
         <p className="text-small text-ink-secondary">or click to choose a file</p>
@@ -240,7 +240,7 @@ export function UploadErrorView({
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
         <IconX className="h-6 w-6" />
       </span>
-      <h2 className="font-heading text-h3 font-bold text-ink">
+      <h2 className="text-body-lg font-semibold text-ink">
         The upload didn&rsquo;t complete
       </h2>
       <p role="alert" className="max-w-md text-small text-ink-secondary">

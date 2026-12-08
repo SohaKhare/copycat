@@ -67,7 +67,7 @@ export function TeachVoice({
   if (state === "working") {
     return (
       <Card elevated className="flex flex-col gap-5 p-8">
-        <p className="text-caption font-medium uppercase tracking-[0.18em] text-ink-muted">
+        <p className="text-caption font-medium text-ink-muted">
           Teaching from your description
         </p>
         <ul className="flex flex-col gap-3">
@@ -109,7 +109,7 @@ export function TeachVoice({
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-error/10 text-error">
           <IconX className="h-6 w-6" />
         </span>
-        <h2 className="font-heading text-h3 font-bold text-ink">
+        <h2 className="text-body-lg font-semibold text-ink">
           That description didn&rsquo;t become a skill
         </h2>
         <p role="alert" className="max-w-md text-small text-ink-secondary">

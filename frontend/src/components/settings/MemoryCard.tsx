@@ -53,7 +53,7 @@ export function MemoryCard() {
     <Card className="p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-xl">
-          <h2 className="font-heading text-lg font-bold text-ink">
+          <h2 className="text-body-lg font-semibold text-ink">
             CopyCat remembers
           </h2>
           <p className="mt-1 text-small text-ink-secondary">

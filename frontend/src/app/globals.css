@@ -1,80 +1,119 @@
 @import "tailwindcss";
 
 /*
- * CopyCat design tokens — defined in DESIGN.md.
+ * CopyCat design tokens (DESIGN.md v2: soft warm-neutral).
  *
- * Warm editorial system:
- *   CREAM + NEAR-BLACK + DEEP BURGUNDY + GENEROUS WHITESPACE
- *
- * All UI must consume these tokens instead of hard-coded values.
+ * Colours are CSS variables so dark mode only swaps values. Components use the
+ * Tailwind names below (bg-surface, text-ink, border-line, ...) and never a hex
+ * value. The old names (cream, beige, ink, line) are kept as aliases so screens
+ * move to the new palette without renaming every class.
  */
 
-@theme inline {
-  /* Color system (DESIGN.md §2–7) */
-  --color-cream: #f4f0e8; /* main background */
-  --color-beige: #eae4d9; /* alternate background / sidebar */
-  --color-surface: #faf8f3; /* cards, forms, inputs, elevated content */
-  --color-ink: #1c1b19; /* warm near-black: primary text + dark sections */
-  --color-ink-secondary: #625e57; /* supporting descriptions */
-  --color-ink-muted: #918b82; /* metadata, captions */
-  --color-line: #d6cfc2; /* default 1px borders */
-  --color-accent: #7d1f2a; /* deep burgundy: primary actions */
-  --color-accent-hover: #5f1720; /* primary button hover / active */
-  --color-accent-soft: #e7d1d3; /* subtle highlights, selected backgrounds */
-  --color-success: #4f6b52;
-  --color-warning: #a66a2c;
-  --color-error: #9e3131;
-  --color-info: #526a7a;
+:root {
+  color-scheme: light;
+  --bg: #fbfaf8;
+  --sidebar: #f6f4f0;
+  --surface: #ffffff;
+  --hover: #f1eee9;
+  --border: #e8e4dd;
+  --text: #2b2926;
+  --text-2: #6b665f;
+  --text-3: #9a948b;
+  --accent: #2f6fde;
+  --accent-hover: #2559b8;
+  --accent-soft: #e8f0fd;
+  --on-accent: #ffffff;
+  --success: #2e7d5b;
+  --warning: #b26a00;
+  --danger: #c23b32;
+  --shadow-sm: 0 1px 2px rgb(43 41 38 / 6%);
+  --shadow-pop: 0 8px 24px rgb(43 41 38 / 12%);
+}
 
-  /* Fonts (DESIGN.md §8) — variables provided by next/font in layout.tsx */
-  --font-heading: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #191817;
+  --sidebar: #1f1e1c;
+  --surface: #232220;
+  --hover: #2c2b28;
+  --border: #34322f;
+  --text: #eceae6;
+  --text-2: #a8a29a;
+  --text-3: #7c766e;
+  --accent: #6f9bff;
+  --accent-hover: #8badff;
+  --accent-soft: #22304d;
+  --on-accent: #10131a;
+  --success: #5dbb92;
+  --warning: #e0a340;
+  --danger: #f0746b;
+  --shadow-sm: none;
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 40%);
+}
+
+@theme inline {
+  --color-cream: var(--bg);
+  --color-beige: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-hover: var(--hover);
+  --color-ink: var(--text);
+  --color-ink-secondary: var(--text-2);
+  --color-ink-muted: var(--text-3);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--danger);
+  --color-info: var(--accent);
+
+  /* One typeface (Inter); mono only for paths, code and ids. */
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
 
-  /* Type scale (DESIGN.md §9, hero reduced per user feedback —
-     was clamp(4rem, 9vw, 8rem) which rendered up to 128px) */
-  --text-hero: clamp(3rem, 6vw, 5.5rem); /* 48px → 88px */
-  --text-hero--line-height: 1.02;
+  /* Type scale: 14px is the app default. */
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.5rem;
+  --text-small: 0.8125rem; /* 13px */
+  --text-small--line-height: 1.25rem;
+  --text-caption: 0.75rem; /* 12px */
+  --text-caption--line-height: 1rem;
+  --text-body-lg: 1rem;
+  --text-body-lg--line-height: 1.5rem;
+  --text-h3: 1.5rem; /* page title, 24px */
+  --text-h3--line-height: 2rem;
+  --text-h3--letter-spacing: -0.01em;
+  --text-h2: 1.75rem;
+  --text-h2--line-height: 2.25rem;
+  --text-h2--letter-spacing: -0.015em;
+  --text-display: 2.25rem;
+  --text-display--line-height: 2.75rem;
+  --text-display--letter-spacing: -0.02em;
+  --text-hero: clamp(2.25rem, 5vw, 2.75rem); /* landing only */
+  --text-hero--line-height: 1.18;
   --text-hero--letter-spacing: -0.02em;
 
-  --text-display: 3.5rem; /* H1 — 56px */
-  --text-display--line-height: 1.05;
-  --text-display--letter-spacing: -0.02em;
+  --radius-sm: 4px;
+  --radius-md: 6px; /* buttons, inputs */
+  --radius-lg: 10px; /* cards, panels */
+  --radius-xl: 14px;
 
-  --text-h2: 2.625rem; /* 42px */
-  --text-h2--line-height: 1.1;
-  --text-h2--letter-spacing: -0.015em;
-
-  --text-h3: 1.75rem; /* 28px */
-  --text-h3--line-height: 1.25;
-
-  --text-body-lg: 1.25rem; /* large body — 20px */
-  --text-body-lg--line-height: 1.6;
-
-  --text-small: 0.875rem; /* 14px */
-  --text-small--line-height: 1.5;
-
-  --text-caption: 0.75rem; /* 12px */
-  --text-caption--line-height: 1.4;
-
-  /* Border radius (DESIGN.md §12) */
-  --radius-sm: 6px; /* small components */
-  --radius-md: 8px; /* inputs, buttons */
-  --radius-lg: 12px; /* cards */
-  --radius-xl: 16px; /* large containers */
-
-  /* Shadows (DESIGN.md §13) */
-  --shadow-soft: 0 8px 30px rgba(28, 27, 25, 0.08);
+  --shadow-soft: var(--shadow-pop);
+  --shadow-card: var(--shadow-sm);
 }
 
-/* Base styles */
 html {
   scroll-behavior: smooth;
 }
 
 body {
-  background-color: #f4f0e8;
-  color: #1c1b19;
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 22px;
 }
 
 h1,
@@ -83,8 +122,7 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: -0.01em;
+  font-weight: 600;
 }
 
 h1,
@@ -93,45 +131,33 @@ h2 {
 }
 
 ::selection {
-  background-color: #e7d1d3;
-  color: #1c1b19;
+  background-color: var(--accent-soft);
+  color: var(--text);
 }
 
 :focus-visible {
-  outline: 2px solid #7d1f2a;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Hero entrance (Phase 4) — short fade/rise, staggered with
-   [animation-delay:*] utilities. Automatically neutralized by the
-   prefers-reduced-motion guard at the bottom of this file. */
-@keyframes fade-rise {
-  from {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: var(--hover);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
 }
 
-.animate-fade-rise {
-  animation: fade-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* Mic listening state (Phase 5) — a soft expanding ring around the
-   microphone button. Communicates activity without motion elsewhere;
-   neutralized by the prefers-reduced-motion guard at the bottom. */
+/* Mic listening state: a soft ring around the microphone button. */
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(125, 31, 42, 0.3);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent);
   }
   70% {
-    box-shadow: 0 0 0 18px rgba(125, 31, 42, 0);
+    box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(125, 31, 42, 0);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
   }
 }
 
@@ -139,9 +165,7 @@ h2 {
   animation: pulse-ring 1.6s ease-out infinite;
 }
 
-/* Upload progress without real data (Phase 6) — a short bar sliding across
-   the track. Only shown when the browser can't report upload progress;
-   neutralized by the prefers-reduced-motion guard at the bottom. */
+/* Upload progress without real data: a short bar sliding across the track. */
 @keyframes indeterminate-slide {
   0% {
     transform: translateX(-100%);
@@ -155,7 +179,21 @@ h2 {
   animation: indeterminate-slide 1.4s ease-in-out infinite;
 }
 
-/* Motion (DESIGN.md §26–27) */
+/* Loading skeletons */
+@keyframes skeleton {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.animate-skeleton {
+  animation: skeleton 1.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -166,4 +204,3 @@ h2 {
     scroll-behavior: auto !important;
   }
 }
-

@@ -44,10 +44,13 @@ export async function getAccessToken(): Promise<string | null> {
 /** Clear the local session and send the user to the sign-in page. */
 export async function signOutAndRedirect(): Promise<void> {
   const supabase = getSupabase();
-  if (supabase) {
-    // "local" clears this browser only; it works even if the token is expired.
-    await supabase.auth.signOut({ scope: "local" });
-  }
+  // With sign-in off or unconfigured there is no session to clear and no
+  // sign-in page to go to; redirecting would bounce /app <-> /login forever
+  // (e.g. frontend AUTH_DISABLED while the backend still requires a token).
+  if (!supabase) return;
+
+  // "local" clears this browser only; it works even if the token is expired.
+  await supabase.auth.signOut({ scope: "local" });
   // A full navigation (not router.push) on purpose: it drops all in-memory
   // state belonging to the previous user.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination

@@ -61,11 +61,14 @@ export default function LoginPage() {
   return (
     <main className="flex flex-1 items-center justify-center px-6 py-16">
       <Card className="w-full max-w-md p-8">
-        <Link
-          href="/"
-          className="font-heading text-xl font-bold tracking-tight text-ink"
-        >
-          CopyCat
+        <Link href="/" className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-caption font-bold text-on-accent"
+          >
+            C
+          </span>
+          <span className="text-body-lg font-semibold text-ink">CopyCat</span>
         </Link>
 
         {!AUTH_CONFIGURED ? (
@@ -77,7 +80,7 @@ export default function LoginPage() {
           </p>
         ) : state === "sent" ? (
           <div className="mt-6" role="status">
-            <h1 className="font-heading text-2xl font-bold text-ink">
+            <h1 className="text-h3 text-ink">
               Check your email
             </h1>
             <p className="mt-2 text-small text-ink-secondary">
@@ -94,7 +97,7 @@ export default function LoginPage() {
           </div>
         ) : (
           <form onSubmit={onSubmit} className="mt-6">
-            <h1 className="font-heading text-2xl font-bold text-ink">
+            <h1 className="text-h3 text-ink">
               Sign in
             </h1>
             <p className="mt-2 text-small text-ink-secondary">
@@ -118,7 +121,7 @@ export default function LoginPage() {
               className="mt-1"
             />
             {error && (
-              <p role="alert" className="mt-2 text-small text-red-700">
+              <p role="alert" className="mt-2 text-small text-error">
                 {error}
               </p>
             )}

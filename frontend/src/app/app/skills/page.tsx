@@ -1,24 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { PageHeader } from "@/components/app/PageHeader";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useChats } from "@/components/app/ChatsProvider";
+import { PageContainer, PageHeader } from "@/components/app/PageHeader";
 import { Badge } from "@/components/ui/Badge";
-import { IconArrowRight, IconSparkles } from "@/components/ui/Icons";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import {
+  IconChevronRight,
+  IconPlus,
+  IconSearch,
+  IconSparkles,
+} from "@/components/ui/Icons";
+import { Input } from "@/components/ui/Input";
+import { SkeletonRows } from "@/components/ui/Skeleton";
 import {
   acceptSkill,
   ApiError,
+  deleteSkill,
   getSkills,
   rejectSkill,
   type SavedSkill,
 } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-const STATUS_TONE: Record<string, "success" | "warning" | "neutral"> = {
-  accepted: "success",
-  pending: "warning",
-  rejected: "neutral",
+type Filter = "all" | "review" | "ready";
+
+const STATUS: Record<string, { label: string; tone: "success" | "warning" | "neutral" }> = {
+  accepted: { label: "Ready", tone: "success" },
+  pending: { label: "Needs review", tone: "warning" },
+  rejected: { label: "Rejected", tone: "neutral" },
+};
+
+const ENV_LABEL: Record<string, string> = {
+  macos: "Mac",
+  windows: "Windows",
+  browser: "Browser",
 };
 
 type SkillStep = { step_number: number; action: string; description: string };
@@ -32,173 +51,290 @@ function parseSteps(raw: Record<string, unknown>[]): SkillStep[] {
   }));
 }
 
+function matchesFilter(skill: SavedSkill, filter: Filter): boolean {
+  if (filter === "review") return skill.status === "pending";
+  if (filter === "ready") return skill.status === "accepted";
+  return true;
+}
+
 export default function SkillsPage() {
+  const router = useRouter();
+  const { openChat } = useChats();
+
   const [skills, setSkills] = useState<SavedSkill[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
-  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
-
-  const toggle = (id: string) =>
-    setOpenIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     getSkills()
-      .then(setSkills)
-      .catch((err) =>
-        setError(err instanceof ApiError ? err.message : "Failed to load skills."),
-      );
-  }, []);
+      .then((rows) => {
+        if (cancelled) return;
+        setSkills(rows);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof ApiError ? err.message : "Couldn’t load your skills.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reload]);
 
-  async function handleAccept(id: string) {
-    setPendingActionId(id);
-    try {
-      const { skill } = await acceptSkill(id);
-      setSkills((prev) => prev?.map((s) => (s.id === id ? skill : s)) ?? null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to accept skill.");
-    } finally {
-      setPendingActionId(null);
-    }
+  const counts = useMemo(() => {
+    const all = skills ?? [];
+    return {
+      all: all.length,
+      review: all.filter((s) => s.status === "pending").length,
+      ready: all.filter((s) => s.status === "accepted").length,
+    };
+  }, [skills]);
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return (skills ?? []).filter(
+      (skill) =>
+        matchesFilter(skill, filter) &&
+        (!needle ||
+          skill.name.toLowerCase().includes(needle) ||
+          skill.description.toLowerCase().includes(needle)),
+    );
+  }, [skills, filter, query]);
+
+  const act = useCallback(
+    async (id: string, action: () => Promise<void>, failure: string) => {
+      setBusyId(id);
+      try {
+        await action();
+        setError(null);
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : failure);
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [],
+  );
+
+  const setStatus = (id: string, run: typeof acceptSkill, failure: string) =>
+    act(
+      id,
+      async () => {
+        const { skill } = await run(id);
+        setSkills((prev) => prev?.map((s) => (s.id === id ? skill : s)) ?? null);
+      },
+      failure,
+    );
+
+  function onDelete(skill: SavedSkill) {
+    if (!window.confirm(`Delete “${skill.name}”? This can’t be undone.`)) return;
+    void act(
+      skill.id,
+      async () => {
+        await deleteSkill(skill.id);
+        setSkills((prev) => prev?.filter((s) => s.id !== skill.id) ?? null);
+        setOpenId(null);
+      },
+      "Couldn’t delete that skill.",
+    );
   }
 
-  async function handleReject(id: string) {
-    setPendingActionId(id);
-    try {
-      const { skill } = await rejectSkill(id);
-      setSkills((prev) => prev?.map((s) => (s.id === id ? skill : s)) ?? null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to reject skill.");
-    } finally {
-      setPendingActionId(null);
-    }
+  function runInChat(skill: SavedSkill) {
+    openChat(null);
+    router.push(`/app?ask=${encodeURIComponent(skill.name)}`);
   }
+
+  const tabs: { key: Filter; label: string }[] = [
+    { key: "all", label: "All" },
+    { key: "review", label: "Needs review" },
+    { key: "ready", label: "Ready" },
+  ];
 
   return (
-    <>
+    <PageContainer>
       <PageHeader
-        title="My Skills"
+        title="Skills"
         description="Workflows CopyCat has learned from you."
+        action={
+          <Button href="/app/teach">
+            <IconPlus className="h-4 w-4" />
+            New skill
+          </Button>
+        }
       />
 
       {error && (
-        <Card className="mb-6 border-error/30 bg-error/10 p-4 text-small text-error">
-          {error}
-        </Card>
+        <div className="mb-4">
+          <ErrorBanner onRetry={() => setReload((n) => n + 1)}>{error}</ErrorBanner>
+        </div>
       )}
 
-      {skills === null && !error && (
-        <p className="text-small text-ink-secondary">Loading skills…</p>
-      )}
+      {skills === null && !error && <SkeletonRows />}
 
       {skills !== null && skills.length === 0 && (
-        <Card className="flex flex-col items-center gap-4 p-10 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
-            <IconSparkles className="h-6 w-6" />
-          </span>
-          <h2 className="font-heading text-h3 font-bold text-ink">No skills yet</h2>
-          <p className="max-w-md text-small text-ink-secondary">
-            Teach CopyCat a workflow by showing it a demonstration. Every skill
-            you teach appears here, ready to run from a single command.
-          </p>
-          <Button size="sm" href="/app/teach">
-            Teach CopyCat
-          </Button>
-        </Card>
+        <EmptyState
+          icon={IconSparkles}
+          title="No skills yet"
+          description="Show CopyCat a workflow once, with a screen recording or a description, and it becomes a skill you can run from chat."
+          action={
+            <Button href="/app/teach" size="sm">
+              Teach a skill
+            </Button>
+          }
+        />
       )}
 
       {skills !== null && skills.length > 0 && (
-        <div className="flex flex-col gap-4">
-          {skills.map((skill) => {
-            const open = openIds.has(skill.id);
-            const steps = parseSteps(skill.steps);
-            return (
-              <Card key={skill.id} className="p-6">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-heading text-base font-bold text-ink">
-                        {skill.name}
-                      </h2>
-                      <Badge tone={STATUS_TONE[skill.status] ?? "neutral"}>
-                        {skill.status}
-                      </Badge>
-                      <Badge tone="accent">{skill.environment}</Badge>
-                    </div>
-                    <p className="mt-1 text-small text-ink-secondary">
-                      {skill.description}
-                    </p>
+        <>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div role="tablist" aria-label="Filter skills" className="flex gap-1">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === tab.key}
+                  onClick={() => setFilter(tab.key)}
+                  className={cn(
+                    "h-8 rounded-md px-3 text-small font-medium transition-colors duration-150",
+                    filter === tab.key
+                      ? "bg-hover text-ink"
+                      : "text-ink-secondary hover:bg-hover hover:text-ink",
+                  )}
+                >
+                  {tab.label}
+                  <span className="ml-1.5 text-ink-muted">{counts[tab.key]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-64">
+              <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search skills"
+                aria-label="Search skills"
+                className="pl-8"
+              />
+            </div>
+          </div>
+
+          {visible.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-line px-4 py-10 text-center text-small text-ink-secondary">
+              No skills match. Try a different filter or search.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+              {visible.map((skill) => {
+                const open = openId === skill.id;
+                const status = STATUS[skill.status] ?? STATUS.rejected;
+                const steps = parseSteps(skill.steps);
+                const busy = busyId === skill.id;
+                return (
+                  <li key={skill.id}>
                     <button
                       type="button"
-                      onClick={() => toggle(skill.id)}
+                      onClick={() => setOpenId(open ? null : skill.id)}
                       aria-expanded={open}
-                      className="mt-2 flex items-center gap-1.5 text-caption text-ink-muted transition-colors hover:text-ink"
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-hover"
                     >
-                      <IconArrowRight
+                      <IconChevronRight
                         className={cn(
-                          "h-3.5 w-3.5 transition-transform duration-200",
+                          "h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150",
                           open && "rotate-90",
                         )}
                       />
-                      {steps.length} steps · confidence: {skill.confidence}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-base font-medium text-ink">
+                          {skill.name}
+                        </span>
+                        <span className="block truncate text-small text-ink-secondary">
+                          {skill.description || "No description"}
+                        </span>
+                      </span>
+                      <Badge>{ENV_LABEL[skill.environment] ?? skill.environment}</Badge>
+                      <Badge tone={status.tone}>{status.label}</Badge>
                     </button>
-                  </div>
 
-                  {skill.status === "pending" && (
-                    <div className="flex shrink-0 gap-2">
-                      <Button
-                        size="sm"
-                        disabled={pendingActionId === skill.id}
-                        onClick={() => handleAccept(skill.id)}
-                      >
-                        Accept
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={pendingActionId === skill.id}
-                        onClick={() => handleReject(skill.id)}
-                      >
-                        Reject
-                      </Button>
-                    </div>
-                  )}
-                </div>
+                    {open && (
+                      <div className="border-t border-line bg-cream px-4 py-4 pl-11">
+                        <h2 className="text-small font-medium text-ink">
+                          {steps.length} {steps.length === 1 ? "step" : "steps"}
+                        </h2>
+                        {steps.length === 0 ? (
+                          <p className="mt-2 text-small text-ink-muted">
+                            No steps were recorded for this skill.
+                          </p>
+                        ) : (
+                          <ol className="mt-2 flex flex-col gap-1.5">
+                            {steps.map((step) => (
+                              <li key={step.step_number} className="flex gap-3 text-small">
+                                <span className="w-5 shrink-0 text-right tabular-nums text-ink-muted">
+                                  {step.step_number}
+                                </span>
+                                <span className="text-ink-secondary">
+                                  <span className="font-medium text-ink">
+                                    {step.action || "Step"}
+                                  </span>
+                                  {step.description ? `: ${step.description}` : ""}
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
 
-                {open && (
-                  <ol className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
-                    {steps.map((step) => (
-                      <li
-                        key={step.step_number}
-                        className="flex gap-3 text-small"
-                      >
-                        <span className="shrink-0 tabular-nums text-caption text-ink-muted">
-                          {step.step_number}.
-                        </span>
-                        <span className="text-ink-secondary">
-                          <span className="font-medium text-ink">
-                            {step.action || "step"}
-                          </span>
-                          {step.description ? ` — ${step.description}` : ""}
-                        </span>
-                      </li>
-                    ))}
-                    {steps.length === 0 && (
-                      <li className="text-small text-ink-muted">
-                        No steps recorded for this skill.
-                      </li>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {skill.status === "pending" && (
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  void setStatus(skill.id, acceptSkill, "Couldn’t accept that skill.")
+                                }
+                              >
+                                Accept
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() =>
+                                  void setStatus(skill.id, rejectSkill, "Couldn’t reject that skill.")
+                                }
+                              >
+                                Reject
+                              </Button>
+                            </>
+                          )}
+                          {skill.status === "accepted" && (
+                            <Button size="sm" onClick={() => runInChat(skill)}>
+                              Run in chat
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={busy}
+                            onClick={() => onDelete(skill)}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      </div>
                     )}
-                  </ol>
-                )}
-              </Card>
-            );
-          })}
-        </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
-    </>
+    </PageContainer>
   );
 }

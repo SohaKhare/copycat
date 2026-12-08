@@ -1,17 +1,17 @@
 import { AppShell } from "@/components/app/AppShell";
 import { AuthGate } from "@/components/app/AuthGate";
+import { ChatsProvider } from "@/components/app/ChatsProvider";
 
 /**
- * Application layout — FRONTEND_SPEC.md Phase 5.
- *
- * Wraps every /app/* route in the application shell (sidebar navigation,
- * responsive drawer, main content area). The landing page keeps the root
- * layout untouched.
+ * Application layout: sign-in gate, shared chat list, then the shell (left rail
+ * + content). The landing page keeps the root layout untouched.
  */
 export default function AppLayout({ children }: LayoutProps<"/app">) {
   return (
     <AuthGate>
-      <AppShell>{children}</AppShell>
+      <ChatsProvider>
+        <AppShell>{children}</AppShell>
+      </ChatsProvider>
     </AuthGate>
   );
 }

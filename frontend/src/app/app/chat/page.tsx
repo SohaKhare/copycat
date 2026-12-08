@@ -1,10 +1,6 @@
-import type { Metadata } from "next";
-import { ChatView } from "@/components/chat/ChatView";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Chat",
-};
-
-export default function ChatPage() {
-  return <ChatView />;
+/** Chat moved to /app (it is the home screen). Old links keep working. */
+export default function ChatRedirect() {
+  redirect("/app");
 }

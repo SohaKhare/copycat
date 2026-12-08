@@ -149,7 +149,7 @@ export function Markdown({ children, className }: MarkdownProps) {
           return (
             <p
               key={index}
-              className="mt-3 font-heading text-base font-bold text-ink first:mt-0"
+              className="mt-3 font-heading text-base font-semibold text-ink first:mt-0"
             >
               {renderInline(block.text, `h-${index}`)}
             </p>

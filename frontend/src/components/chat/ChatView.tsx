@@ -6,161 +6,253 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent,
 } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useChats } from "@/components/app/ChatsProvider";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { IconMic, IconX } from "@/components/ui/Icons";
-import { Input } from "@/components/ui/Input";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { IconCheck, IconMic, IconSend } from "@/components/ui/Icons";
 import { Markdown } from "@/components/ui/Markdown";
 import {
   ApiError,
   createChat,
-  deleteChat,
   getChatMessages,
-  listChats,
+  getSkills,
   sendChatMessage,
-  type Chat,
   type ChatMessage,
   type ExecuteInput,
+  type SavedSkill,
   type SendChatResponse,
 } from "@/lib/api";
 import { useMicRecorder } from "@/lib/use-mic-recorder";
 import { cn } from "@/lib/utils";
 
 /**
- * Chat: a conversation with CopyCat that remembers context.
+ * Chat: the home screen (DESIGN.md v2 §5-6).
  *
- * Each chat keeps its own history. The backend sends the recent messages, a
- * summary of older ones and your remembered facts to the skill resolver, so
- * follow-ups like "do the same for the other folder" work. "New chat" starts
- * clean (remembered facts still apply; manage them in Settings).
+ * The user's messages sit right on a soft accent tint; CopyCat's replies sit on
+ * the page with an avatar. A run is a compact card (result, skill, where it ran).
+ * Each chat keeps its own context on the server; "New chat" starts clean.
  */
 
-type Pending = { id: string; text: string };
+const ENV_LABEL: Record<string, string> = {
+  macos: "Runs on your Mac",
+  windows: "Runs on Windows",
+  browser: "Runs in the browser",
+};
 
-function Bubble({
+function Avatar() {
+  return (
+    <span
+      aria-hidden="true"
+      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent text-caption font-bold text-on-accent"
+    >
+      C
+    </span>
+  );
+}
+
+function UserMessage({ text }: { text: string }) {
+  return (
+    <div className="flex justify-end">
+      <p className="max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-accent-soft px-3.5 py-2 text-base text-ink">
+        {text}
+      </p>
+    </div>
+  );
+}
+
+function AssistantMessage({
   message,
   onPlay,
 }: {
   message: ChatMessage;
   onPlay?: () => void;
 }) {
-  if (message.role === "user") {
-    return (
-      <div className="flex justify-end">
-        <p className="max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent px-4 py-2 text-small text-white">
-          {message.content}
-        </p>
-      </div>
-    );
-  }
-
   const success = message.meta?.success;
   const skills = message.meta?.skills ?? [];
 
   return (
-    <div className="flex justify-start">
-      <div className="max-w-[90%] rounded-lg border border-line bg-surface px-4 py-3">
+    <div className="flex gap-3">
+      <Avatar />
+      <div className="min-w-0 flex-1">
+        <Markdown className="text-base text-ink">{message.content}</Markdown>
+
         {(success != null || skills.length > 0) && (
-          <div className="mb-2 flex flex-wrap items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 shadow-card">
             {success != null && (
               <Badge tone={success ? "success" : "error"}>
-                {success ? "Success" : "Failed"}
+                {success ? (
+                  <>
+                    <IconCheck className="h-3 w-3" /> Succeeded
+                  </>
+                ) : (
+                  "Failed"
+                )}
               </Badge>
             )}
             {skills.map((skill) => (
-              <Badge key={`${skill.name}-${skill.environment}`} tone="info">
-                {skill.name} · {skill.environment}
-              </Badge>
+              <span
+                key={`${skill.name}-${skill.environment}`}
+                className="flex items-center gap-2 text-small"
+              >
+                <span className="font-medium text-ink">{skill.name}</span>
+                <Badge>{ENV_LABEL[skill.environment] ?? skill.environment}</Badge>
+              </span>
             ))}
+            <Link
+              href="/app/activity"
+              className="ml-auto text-small font-medium text-accent hover:text-accent-hover"
+            >
+              View in Activity
+            </Link>
           </div>
         )}
-        <Markdown className="text-small text-ink-secondary">
-          {message.content}
-        </Markdown>
+
         {onPlay && (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-3"
+          <button
+            type="button"
             onClick={onPlay}
+            className="mt-2 text-small font-medium text-accent hover:text-accent-hover"
           >
             Play reply
-          </Button>
+          </button>
         )}
       </div>
     </div>
   );
 }
 
-export function ChatView() {
-  const [chats, setChats] = useState<Chat[] | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [audio, setAudio] = useState<
-    Record<string, { b64: string; mime: string | null }>
-  >({});
+function Working() {
+  return (
+    <div className="flex gap-3" role="status">
+      <Avatar />
+      <p className="animate-skeleton pt-0.5 text-base text-ink-muted">
+        Working on it…
+      </p>
+    </div>
+  );
+}
 
-  // The chat the user is looking at right now. Replies that arrive for a chat
-  // they have since left must not be drawn into the new one.
-  const activeRef = useRef<string | null>(null);
+function EmptyChat({
+  skills,
+  onPick,
+}: {
+  skills: SavedSkill[] | null;
+  onPick: (text: string) => void;
+}) {
+  const ready = (skills ?? []).filter((s) => s.status === "accepted").slice(0, 4);
+
+  return (
+    <div className="m-auto flex w-full max-w-xl flex-col items-center px-2 text-center">
+      <span
+        aria-hidden="true"
+        className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-body-lg font-bold text-on-accent"
+      >
+        C
+      </span>
+      <h1 className="mt-4 text-h3 text-ink">What should CopyCat do?</h1>
+      {skills !== null && ready.length === 0 ? (
+        <>
+          <p className="mt-2 max-w-sm text-base text-ink-secondary">
+            CopyCat runs workflows you&apos;ve taught it. Teach your first one
+            and it will show up here.
+          </p>
+          <Link
+            href="/app/teach"
+            className="mt-4 inline-flex h-9 items-center rounded-md bg-accent px-4 text-small font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover"
+          >
+            Teach a skill
+          </Link>
+        </>
+      ) : (
+        <>
+          <p className="mt-2 text-base text-ink-secondary">
+            Ask for something you&apos;ve taught it, or try one of these.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {ready.map((skill) => (
+              <button
+                key={skill.id}
+                type="button"
+                onClick={() => onPick(skill.name)}
+                className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-small text-ink-secondary transition-colors duration-150 hover:bg-hover hover:text-ink"
+              >
+                {skill.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** One conversation. Remounted (via `key`) whenever the user opens another chat. */
+function ChatThread() {
+  const { activeId, adoptChat, touchChat } = useChats();
+
+  // The chat this thread is showing. Starts as the one the user opened (or null
+  // for a new chat) and is set when our first message creates the chat.
+  const chatRef = useRef<string | null>(activeId);
+
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loading, setLoading] = useState(activeId !== null);
+  const [pending, setPending] = useState<string | null>(null);
+  // /app?ask=... pre-fills the box (used by "Run in chat" on the Skills page).
+  const searchParams = useSearchParams();
+  const [text, setText] = useState(() => searchParams.get("ask") ?? "");
+  const [error, setError] = useState<{ message: string; canRetry?: boolean } | null>(null);
+  const [skills, setSkills] = useState<SavedSkill[] | null>(null);
+  const [audio, setAudio] = useState<Record<string, { b64: string; mime: string | null }>>({});
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  // The last typed request, so a failed send can be retried with one click.
+  const lastRequest = useRef<{ input: ExecuteInput; label: string } | null>(null);
   const { recording, micUnavailable, start, stop } = useMicRecorder();
 
   const busy = pending !== null;
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, pending]);
-
-  const openChat = useCallback((chatId: string | null) => {
-    activeRef.current = chatId;
-    setActiveId(chatId);
-    setMessages([]);
-    setError(null);
-    if (!chatId) return;
-    setLoadingMessages(true);
-    getChatMessages(chatId)
-      .then((rows) => {
-        if (activeRef.current === chatId) setMessages(rows);
-      })
-      .catch((err) => {
-        if (activeRef.current === chatId) {
-          setError(
-            err instanceof ApiError ? err.message : "Couldn’t load this chat.",
-          );
-        }
-      })
-      .finally(() => {
-        if (activeRef.current === chatId) setLoadingMessages(false);
-      });
-  }, []);
-
-  // Load the chat list once, and open the most recent chat. (setState runs in
-  // the promise callback, not synchronously in the effect body.)
+  // Load this chat's messages (or, for a new chat, the skills for suggestions).
   useEffect(() => {
     let cancelled = false;
-    listChats()
-      .then((list) => {
-        if (cancelled) return;
-        setChats(list);
-        if (list.length > 0) openChat(list[0].id);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setChats([]);
-        setError(err instanceof ApiError ? err.message : "Couldn’t load chats.");
-      });
+    const chatId = chatRef.current;
+    if (chatId) {
+      getChatMessages(chatId)
+        .then((rows) => {
+          if (!cancelled) setMessages(rows);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError({
+            message:
+              err instanceof ApiError ? err.message : "Couldn’t load this chat.",
+          });
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    } else {
+      getSkills()
+        .then((rows) => {
+          if (!cancelled) setSkills(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setSkills([]);
+        });
+    }
     return () => {
       cancelled = true;
     };
-  }, [openChat]);
+  }, []);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, pending]);
 
   const playAudio = useCallback((b64: string, mime: string | null) => {
     try {
@@ -177,62 +269,71 @@ export function ChatView() {
   const send = useCallback(
     async (input: ExecuteInput, label: string) => {
       setError(null);
-      setPending({ id: `pending-${Date.now()}`, text: label });
-
-      let chatId = activeRef.current;
+      setPending(label);
+      lastRequest.current = { input, label };
       try {
+        let chatId = chatRef.current;
         if (!chatId) {
           const created = await createChat();
           chatId = created.id;
-          activeRef.current = chatId;
-          setActiveId(chatId);
-          setChats((current) => [created, ...(current ?? [])]);
+          chatRef.current = chatId;
+          adoptChat(created);
         }
-
         const response: SendChatResponse = await sendChatMessage(chatId, input);
-
-        setChats((current) => [
-          response.chat,
-          ...(current ?? []).filter((chat) => chat.id !== response.chat.id),
+        touchChat(response.chat);
+        setMessages((current) => [
+          ...current,
+          response.user_message,
+          response.assistant_message,
         ]);
-        if (activeRef.current === chatId) {
-          setMessages((current) => [
+        if (response.audio_b64) {
+          setAudio((current) => ({
             ...current,
-            response.user_message,
-            response.assistant_message,
-          ]);
-          if (response.audio_b64) {
-            setAudio((current) => ({
-              ...current,
-              [response.assistant_message.id]: {
-                b64: response.audio_b64 as string,
-                mime: response.audio_mime,
-              },
-            }));
-            playAudio(response.audio_b64, response.audio_mime);
-          }
+            [response.assistant_message.id]: {
+              b64: response.audio_b64 as string,
+              mime: response.audio_mime,
+            },
+          }));
+          playAudio(response.audio_b64, response.audio_mime);
         }
       } catch (err) {
-        if (activeRef.current === chatId || chatId === null) {
-          setError(
+        setError({
+          message:
             err instanceof Error && err.message
               ? err.message
-              : "Something went wrong.",
-          );
-        }
+              : "Something went wrong. Please try again.",
+          canRetry: typeof input !== "string" && Boolean(input.command),
+        });
       } finally {
         setPending(null);
       }
     },
-    [playAudio],
+    [adoptChat, touchChat, playAudio],
   );
 
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  function retry() {
+    const last = lastRequest.current;
+    if (last) void send(last.input, last.label);
+  }
+
+  function submit() {
     const value = text.trim();
     if (!value || busy || recording) return;
     setText("");
     void send({ command: value, modality: "text" }, value);
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    submit();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // Enter sends, Shift+Enter makes a new line.
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
   }
 
   function toggleRecording() {
@@ -247,156 +348,117 @@ export function ChatView() {
           "Voice message…",
         );
       },
-      (message) => setError(message),
+      (message) => setError({ message }),
     );
   }
 
-  async function onDelete(chatId: string) {
-    try {
-      await deleteChat(chatId);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t delete chat.");
-      return;
-    }
-    const remaining = (chats ?? []).filter((chat) => chat.id !== chatId);
-    setChats(remaining);
-    if (activeRef.current === chatId) openChat(null);
-  }
+  const isEmpty = !loading && messages.length === 0 && !pending;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-      {/* Chat list */}
-      <aside className="flex flex-col gap-3">
-        <Button
-          variant="secondary"
-          onClick={() => openChat(null)}
-          disabled={busy}
-        >
-          New chat
-        </Button>
-        <Card className="max-h-64 overflow-y-auto p-2 lg:max-h-[calc(100dvh-16rem)]">
-          {chats === null && (
-            <p className="p-3 text-small text-ink-muted">Loading…</p>
-          )}
-          {chats && chats.length === 0 && (
-            <p className="p-3 text-small text-ink-muted">No chats yet.</p>
-          )}
-          <ul className="flex flex-col gap-1">
-            {(chats ?? []).map((chat) => (
-              <li key={chat.id} className="group relative">
-                <button
-                  type="button"
-                  onClick={() => openChat(chat.id)}
-                  disabled={busy}
-                  aria-current={chat.id === activeId ? "true" : undefined}
-                  className={cn(
-                    "w-full truncate rounded-md px-3 py-2 pr-9 text-left text-small transition-colors duration-200",
-                    chat.id === activeId
-                      ? "bg-accent-soft font-medium text-accent"
-                      : "text-ink-secondary hover:bg-beige hover:text-ink",
-                  )}
-                >
-                  {chat.title}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onDelete(chat.id)}
-                  disabled={busy}
-                  aria-label={`Delete chat “${chat.title}”`}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-ink-muted opacity-0 transition-opacity duration-200 hover:text-error focus-visible:opacity-100 group-hover:opacity-100"
-                >
-                  <IconX className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </aside>
-
-      {/* Conversation */}
-      <section className="flex min-h-[28rem] flex-col lg:h-[calc(100dvh-9rem)]">
-        <Card className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-          {loadingMessages && (
-            <p className="text-small text-ink-muted">Loading messages…</p>
+    <div className="flex h-[calc(100dvh-3rem)] flex-col lg:h-dvh">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6">
+        <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-6">
+          {loading && (
+            <p role="status" className="text-small text-ink-muted">
+              Loading messages…
+            </p>
           )}
 
-          {!loadingMessages && messages.length === 0 && !pending && (
-            <div className="m-auto max-w-sm text-center">
-              <h1 className="font-heading text-h3 font-bold text-ink">
-                What would you like CopyCat to do?
-              </h1>
-              <p className="mt-2 text-small text-ink-secondary">
-                Ask for something you&apos;ve taught it. Follow-ups like
-                &ldquo;do the same for the other folder&rdquo; work within a
-                chat.
-              </p>
-            </div>
-          )}
-
-          {messages.map((message) => (
-            <Bubble
-              key={message.id}
-              message={message}
-              onPlay={
-                audio[message.id]
-                  ? () => playAudio(audio[message.id].b64, audio[message.id].mime)
-                  : undefined
-              }
+          {isEmpty && (
+            <EmptyChat
+              skills={skills}
+              onPick={(value) => {
+                setText("");
+                void send({ command: value, modality: "text" }, value);
+              }}
             />
-          ))}
+          )}
+
+          {messages.map((message) =>
+            message.role === "user" ? (
+              <UserMessage key={message.id} text={message.content} />
+            ) : (
+              <AssistantMessage
+                key={message.id}
+                message={message}
+                onPlay={
+                  audio[message.id]
+                    ? () => playAudio(audio[message.id].b64, audio[message.id].mime)
+                    : undefined
+                }
+              />
+            ),
+          )}
 
           {pending && (
             <>
-              <div className="flex justify-end">
-                <p className="max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent px-4 py-2 text-small text-white">
-                  {pending.text}
-                </p>
-              </div>
-              <div className="flex justify-start" role="status">
-                <p className="animate-pulse rounded-lg border border-line bg-surface px-4 py-3 text-small text-ink-muted">
-                  CopyCat is working on it…
-                </p>
-              </div>
+              <UserMessage text={pending} />
+              <Working />
             </>
           )}
           <div ref={bottomRef} />
-        </Card>
+        </div>
+      </div>
 
-        {error && (
-          <p role="alert" className="mt-3 whitespace-pre-wrap text-small text-error">
-            {error}
-          </p>
-        )}
-
-        <form onSubmit={onSubmit} className="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleRecording}
-            disabled={micUnavailable || busy}
-            aria-label={recording ? "Stop recording" : "Start recording"}
-            aria-pressed={recording}
-            title={micUnavailable ? "Microphone isn’t available here" : undefined}
-            className={cn(
-              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors duration-200 hover:bg-accent-hover disabled:opacity-40",
-              recording && "animate-pulse-ring",
-            )}
+      <div className="px-4 pb-4 md:px-6 md:pb-5">
+        <div className="mx-auto w-full max-w-[720px]">
+          {error && (
+            <div className="mb-3">
+              <ErrorBanner onRetry={error.canRetry ? retry : undefined}>{error.message}</ErrorBanner>
+            </div>
+          )}
+          <form
+            onSubmit={onSubmit}
+            className="flex items-end gap-1.5 rounded-xl border border-line bg-surface p-2 pl-4 shadow-card transition-colors duration-150 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-soft"
           >
-            <IconMic className="h-5 w-5" />
-          </button>
-          <Input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder={
-              recording ? "Listening… tap the mic to send" : "Message CopyCat"
-            }
-            aria-label="Message CopyCat"
-            disabled={busy || recording}
-          />
-          <Button type="submit" disabled={!text.trim() || busy || recording}>
-            Send
-          </Button>
-        </form>
-      </section>
+            <textarea
+              ref={inputRef}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={onKeyDown}
+              rows={1}
+              placeholder={
+                recording
+                  ? "Listening… tap the mic to send"
+                  : "Ask CopyCat to do something you’ve taught it…"
+              }
+              aria-label="Message CopyCat"
+              disabled={busy || recording}
+              className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-base text-ink outline-none placeholder:text-ink-muted disabled:opacity-60"
+            />
+            <button
+              type="button"
+              onClick={toggleRecording}
+              disabled={micUnavailable || busy}
+              aria-label={recording ? "Stop recording and send" : "Speak your request"}
+              aria-pressed={recording}
+              title={micUnavailable ? "Microphone isn’t available here" : undefined}
+              className={cn(
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40",
+                recording && "animate-pulse-ring bg-accent text-on-accent hover:bg-accent-hover hover:text-on-accent",
+              )}
+            >
+              <IconMic className="h-[18px] w-[18px]" />
+            </button>
+            <button
+              type="submit"
+              disabled={!text.trim() || busy || recording}
+              aria-label="Send"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors duration-150 hover:bg-accent-hover disabled:opacity-40"
+            >
+              <IconSend className="h-4 w-4" />
+            </button>
+          </form>
+          <p className="mt-2 text-center text-caption text-ink-muted">
+            CopyCat can make mistakes. Check file changes in Activity.
+          </p>
+        </div>
+      </div>
     </div>
   );
+}
+
+export function ChatView() {
+  const { threadKey } = useChats();
+  return <ChatThread key={threadKey} />;
 }

@@ -47,7 +47,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return (
       <div className="mx-auto w-full max-w-lg px-6 py-16">
         <Card className="p-6">
-          <h1 className="font-heading text-xl font-bold text-ink">
+          <h1 className="text-body-lg font-semibold text-ink">
             Sign-in isn&apos;t configured
           </h1>
           <p className="mt-2 text-small text-ink-secondary">

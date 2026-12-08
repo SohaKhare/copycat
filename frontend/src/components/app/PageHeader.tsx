@@ -1,44 +1,52 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * Page header — FRONTEND_SPEC.md Phase 5.
- *
- * Every major application page opens with a title, a short supporting
- * description when useful, and an optional contextual action.
- */
-
-type PageHeaderProps = {
-  title: string;
-  description?: string;
-  action?: ReactNode;
+/** Standard page width and padding for list-style pages (960px max). */
+export function PageContainer({
+  children,
+  className,
+}: {
+  children: ReactNode;
   className?: string;
-};
+}) {
+  return (
+    <div
+      className={cn(
+        "mx-auto w-full max-w-[960px] px-4 py-6 md:px-8 md:py-10",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
 
+/** Page title, a short description, and an optional primary action. */
 export function PageHeader({
   title,
   description,
   action,
   className,
-}: PageHeaderProps) {
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  className?: string;
+}) {
   return (
     <header
       className={cn(
-        "mb-10 flex flex-wrap items-end justify-between gap-x-8 gap-y-4",
+        "mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3",
         className,
       )}
     >
-      <div className="max-w-2xl">
-        <h1 className="font-heading text-h3 font-bold tracking-tight text-ink">
-          {title}
-        </h1>
+      <div className="min-w-0">
+        <h1 className="text-h3 text-ink">{title}</h1>
         {description && (
-          <p className="mt-2 text-base text-ink-secondary">{description}</p>
+          <p className="mt-1 text-base text-ink-secondary">{description}</p>
         )}
       </div>
-      {action && (
-        <div className="flex shrink-0 items-center gap-3">{action}</div>
-      )}
+      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
     </header>
   );
 }

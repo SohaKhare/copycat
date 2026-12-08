@@ -186,7 +186,7 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
       )}
 
       <div className="mt-4 flex flex-col gap-2">
-        <p className="text-caption font-medium uppercase tracking-[0.18em] text-ink-muted">
+        <p className="text-caption font-medium text-ink-muted">
           Workflow steps
         </p>
         <ol className="flex flex-col gap-2">
@@ -324,10 +324,10 @@ export function TeachSuccess({ result }: { result: UploadVideoResponse }) {
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
           <IconCheck className="h-6 w-6" />
         </span>
-        <p className="text-caption font-medium uppercase tracking-[0.18em] text-ink-muted">
+        <p className="text-caption font-medium text-ink-muted">
           {fromDescription ? "Described skill" : "Demonstration learned"}
         </p>
-        <h2 className="font-heading text-h3 font-bold text-ink">
+        <h2 className="text-body-lg font-semibold text-ink">
           {analysis.goal || "CopyCat understood your workflow"}
         </h2>
         <p className="max-w-xl text-small text-ink-secondary">
@@ -349,7 +349,7 @@ export function TeachSuccess({ result }: { result: UploadVideoResponse }) {
 
       {skills.length > 0 ? (
         <div className="flex flex-col gap-3">
-          <h3 className="text-caption font-medium uppercase tracking-[0.18em] text-ink-muted">
+          <h3 className="text-caption font-medium text-ink-muted">
             Candidate skills — review before use
           </h3>
           <ul className="flex flex-col gap-3">
