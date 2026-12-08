@@ -71,3 +71,22 @@ def call_gemini(*, model: str, contents, config=None):
     from backend.ai.llm import call_llm
 
     return call_llm(model=model, contents=contents, config=config)
+
+
+def create_gemini_client() -> genai.Client:
+    """A Gemini client using the first configured Gemini key.
+
+    Used by the Gemini Live voice session, which only works with Gemini.
+    Raises ValueError (with a user-facing message) when no Gemini provider
+    is configured, so other providers keep working without one.
+    """
+
+    from backend.ai.providers import providers_of_kind
+
+    providers = [p for p in providers_of_kind("gemini") if p.api_key]
+    if not providers:
+        raise ValueError(
+            "Voice conversations need a Gemini API key. "
+            "Add a Gemini provider in Settings or set GEMINI_API_KEY in backend/.env."
+        )
+    return genai.Client(api_key=providers[0].api_key)

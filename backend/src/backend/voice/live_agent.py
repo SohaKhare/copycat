@@ -27,7 +27,6 @@ CHUNK_SIZE = 1024
 
 LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
 
-client = create_gemini_client()
 pya = pyaudio.PyAudio()
 
 RUN_COMMAND_TOOL = {
@@ -174,6 +173,9 @@ class VoiceSession:
 
     async def run(self):
         print("Connecting to CopyCat voice... Ctrl+C to hang up.\n")
+        # Created here, not at import: a missing Gemini key must not stop the
+        # whole API from starting for users on other providers.
+        client = create_gemini_client()
         async with client.aio.live.connect(model=LIVE_MODEL, config=CONFIG) as session:
             self.session = session
             self.audio_in_queue = asyncio.Queue()
