@@ -541,3 +541,85 @@ export function makeProviderPrimary(id: string): Promise<ProvidersResponse> {
 export function removeProvider(id: string): Promise<ProvidersResponse> {
   return requestJson<ProvidersResponse>(`/settings/providers/${id}`, { method: "DELETE" });
 }
+
+
+// --- Chat & memory --------------------------------------------------------
+
+export type Chat = {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ChatMessage = {
+  id: string;
+  chat_id: string;
+  role: "user" | "assistant";
+  content: string;
+  speakable: string | null;
+  modality: "text" | "voice";
+  created_at: string;
+  /** Assistant messages: what ran, so a bubble can be redrawn after reload. */
+  meta?: {
+    success?: boolean | null;
+    skills?: { name: string; environment: string }[];
+  };
+};
+
+/** POST /chats/{id}/message: the usual /execute payload plus the saved rows. */
+export type SendChatResponse = ExecuteResponse & {
+  chat: Chat;
+  user_message: ChatMessage;
+  assistant_message: ChatMessage;
+};
+
+export function listChats(): Promise<Chat[]> {
+  return requestJson<Chat[]>("/chats");
+}
+
+export function createChat(): Promise<Chat> {
+  return requestJson<Chat>("/chats", { method: "POST", body: "{}" });
+}
+
+export function deleteChat(chatId: string): Promise<void> {
+  return requestJson<unknown>(`/chats/${chatId}`, { method: "DELETE" }).then(
+    () => undefined,
+  );
+}
+
+export function getChatMessages(chatId: string): Promise<ChatMessage[]> {
+  return requestJson<ChatMessage[]>(`/chats/${chatId}/messages`);
+}
+
+export function sendChatMessage(
+  chatId: string,
+  input: ExecuteInput,
+): Promise<SendChatResponse> {
+  const body =
+    typeof input === "string"
+      ? { command: input, modality: "text" as const }
+      : { modality: "text" as const, ...input };
+
+  return requestJson<SendChatResponse>(`/chats/${chatId}/message`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** One thing CopyCat remembers about the user. */
+export type MemoryFact = { id: string; text: string; created_at?: string };
+
+export function getMemory(): Promise<{ facts: MemoryFact[] }> {
+  return requestJson<{ facts: MemoryFact[] }>("/memory");
+}
+
+export function forgetFact(id: string): Promise<{ facts: MemoryFact[] }> {
+  return requestJson<{ facts: MemoryFact[] }>(`/memory/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export function forgetAllMemory(): Promise<{ facts: MemoryFact[] }> {
+  return requestJson<{ facts: MemoryFact[] }>("/memory", { method: "DELETE" });
+}

@@ -56,6 +56,14 @@ export function IconSparkles(props: IconProps) {
   );
 }
 
+export function IconChat(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12Z" />
+    </IconBase>
+  );
+}
+
 export function IconActivity(props: IconProps) {
   return (
     <IconBase {...props}>

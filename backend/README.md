@@ -76,6 +76,9 @@ executors/browser*.py    Google ADK LlmAgent + Playwright MCP toolset; browser_p
                          risky clicks (delete/pay/send/checkout…); stealth_init.js, clipboard_tool.py
 storage/skills.py        Supabase `skills` CRUD
 storage/execution_history.py   Supabase `execution_history`
+storage/chats.py         Supabase `chats` + `chat_messages`
+storage/profile.py       Supabase `user_profiles` (remembered facts)
+ai/chat_memory.py        Chat context building, compaction into a summary, fact extraction + secret filter
 voice/command_bridge.py  run_command(): resolve → orchestrate → reply (the /execute pipeline)
 voice/live_agent.py      Desktop Gemini Live + PyAudio session (experimental, not used by the web app)
 scripts/test_composition.py    Manual multi-skill composition checks
@@ -102,6 +105,9 @@ Sign-in is a Supabase Auth **magic link**, done by the frontend. It sends the se
 | `POST /skills/{id}/accept`, `/reject`, `/tested` | Status changes. |
 | `DELETE /skills/{id}` | Delete. |
 | `POST /resolve-skill` | Dry-run resolution of a text command. |
+| `GET/POST /chats`, `DELETE /chats/{id}`, `GET /chats/{id}/messages` | List / create / delete chats; read a chat's messages. |
+| `POST /chats/{id}/message` | Same body as `/execute`. Runs the command with chat context (facts + summary + recent messages), saves the user and assistant messages, titles the chat from its first message, and schedules compaction in the background. Nothing is saved if the run fails. Returns the `/execute` payload plus `chat`, `user_message`, `assistant_message`. |
+| `GET /memory`, `DELETE /memory/{fact_id}`, `DELETE /memory` | What CopyCat remembers about you; forget one fact or everything. |
 | `POST /execute` | Body `{command}` or `{audio_b64, audio_format, modality: "text"\|"voice"}`. Resolve → plan → execute → log. Returns `resolved_skills`, `skill_runs`, `execution_plan/result/history`, `reply`, `text`, `speakable`, `modality`, `audio_b64`/`audio_mime` (voice only), `stopped_at_order`. |
 | `GET /execution-history`, `GET /execution-history/{id}` | Run records. |
 | `GET/POST /settings/providers`, `POST /settings/providers/{id}/primary`, `DELETE /settings/providers/{id}` | Manage BYOK providers. POST body `{kind, model, api_key, base_url}`; the key is tested first (`verify: false` skips). Keys are never returned. |
@@ -109,11 +115,16 @@ Sign-in is a Supabase Auth **magic link**, done by the frontend. It sends the se
 | `GET /test-gemini` | Smoke test. |
 | `POST /voice/start`, `/voice/stop` | Start/stop the experimental local Gemini Live session. |
 
+## Chat context and memory
+
+[`ai/chat_memory.py`](src/backend/ai/chat_memory.py). Each chat turn passes the resolver a text context made of: remembered **facts**, the chat's **summary** of older messages, and the **recent messages** not yet summarized. Once 6 messages have piled up outside the newest 10, one model call (`CHAT_MEMORY_MODEL`, default the resolver model) folds them into `chats.compacted_summary`, advances `chats.summarized_count`, and extracts lasting facts into `user_profiles.facts`. This runs as a background task and never fails a command. Facts that look like secrets (password, key, token, PIN, card/ID-like numbers) are dropped even if the model returns them; at most 30 facts are kept. Context only guides the resolver (e.g. "the same folder again"); it does not change what a skill does.
+
 ## Data model (Supabase)
 
 Create the tables by running [`supabase/schema.sql`](../supabase/schema.sql) once in the Supabase SQL Editor (idempotent). Then put the project URL and **secret/service** key in `.env`.
 
 - `skills`: `id (uuid), user_id, name, description, steps (jsonb), environment (windows|macos|browser; unconstrained), confidence, status (pending|accepted|rejected), tested, created_at`
+- `chats`: `id, user_id, title, compacted_summary, summarized_count, created_at, updated_at`; `chat_messages`: `id, chat_id (cascade), user_id, role, content, speakable, modality, resolved_skill_ids, meta, created_at`; `user_profiles`: `user_id (unique), facts (jsonb list of {id, text, created_at}), updated_at`.
 - `execution_history`: `id (uuid), user_id, command, skill_id, skill_name, environment, success, execution_plan (jsonb), execution_result (jsonb), created_at` — `skill_id` has no foreign key, so deleting a skill keeps its history.
 
 Both tables have `user_id uuid references auth.users(id) on delete cascade`. RLS is enabled with policies that let a signed-in user touch only their own rows. The backend uses the secret key (bypasses RLS) and scopes queries itself. Rows created before auth have `user_id = null` and are hidden once auth is on; the comments in `schema.sql` show how to assign them to your user.

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ComponentType } from "react";
 import {
   IconActivity,
+  IconChat,
   IconDashboard,
   IconSliders,
   IconSparkles,
@@ -31,6 +32,7 @@ type NavItem = {
 
 const PRIMARY_ITEMS: NavItem[] = [
   { href: "/app", label: "Dashboard", icon: IconDashboard },
+  { href: "/app/chat", label: "Chat", icon: IconChat },
   { href: "/app/teach", label: "Teach CopyCat", icon: IconUpload },
   { href: "/app/skills", label: "My Skills", icon: IconSparkles },
   { href: "/app/activity", label: "Activity", icon: IconActivity },

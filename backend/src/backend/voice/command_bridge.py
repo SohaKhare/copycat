@@ -39,6 +39,7 @@ def run_command(
     modality: Modality = "voice",
     *,
     user_id: str | None,
+    context: str = "",
 ) -> CommandPipelineResult:
     """
     Runs `command` through the same pipeline as POST /execute.
@@ -64,6 +65,7 @@ def run_command(
     resolution = resolve_skills(
         command=command,
         skills=accepted_skills,
+        context=context,
     )
     resolve_ms = (time.monotonic() - resolve_started) * 1000
 

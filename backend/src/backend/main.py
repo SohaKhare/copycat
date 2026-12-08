@@ -5,7 +5,16 @@ from asyncio import to_thread
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from google.genai.errors import ClientError, ServerError
@@ -16,6 +25,7 @@ from backend.voice.command_bridge import run_command
 from backend.voice.live_agent import VoiceSession
 
 from backend.ai.gemini import analyze_description, analyze_frames, test_gemini
+from backend.ai import chat_memory
 from backend.ai.skill_resolver import resolve_skills
 from backend.ai.voice import (
     summarize_for_speech,
@@ -38,6 +48,8 @@ from backend.storage.skills import (
 from backend.video.processor import extract_frames
 from backend.video.privacy import apply_privacy_filter
 
+from backend.storage import chats as chat_store
+from backend.storage import profile as profile_store
 from backend.storage.execution_history import (
     get_execution,
     get_execution_history,
@@ -647,11 +659,9 @@ def _voice_fields(
         }
 
 
-@app.post("/execute")
-def execute_user_command(
-    request: ExecuteRequest,
-    user: User = Depends(current_user),
-):
+def _transcribe_request(request: ExecuteRequest) -> str:
+    """The command text of a request: typed as-is, or transcribed from audio."""
+
     if request.audio_b64:
         try:
             audio = base64.b64decode(request.audio_b64)
@@ -708,7 +718,18 @@ def execute_user_command(
             detail="Could not make out a command.",
         )
 
-    log.info("/execute [%s] command=%r", request.modality, command)
+    return command
+
+
+def _execute_command(
+    command: str,
+    modality: str,
+    user: User,
+    context: str = "",
+) -> dict:
+    """Resolve -> plan -> execute `command` for `user`; returns the /execute payload."""
+
+    log.info("/execute [%s] command=%r", modality, command)
 
     accepted_skills = get_accepted_skills(user_id=user.id)
 
@@ -721,8 +742,9 @@ def execute_user_command(
     try:
         pipeline_result = run_command(
             command=command,
-            modality=request.modality,
+            modality=modality,
             user_id=user.id,
+            context=context,
         )
 
     except HTTPException:
@@ -771,7 +793,7 @@ def execute_user_command(
     reply = pipeline_result.reply
     voice_payload = _voice_fields(
         reply.text,
-        request.modality,
+        modality,
         speakable=reply.speakable,
     )
 
@@ -806,6 +828,15 @@ def execute_user_command(
     }
 
 
+@app.post("/execute")
+def execute_user_command(
+    request: ExecuteRequest,
+    user: User = Depends(current_user),
+):
+    command = _transcribe_request(request)
+    return _execute_command(command, request.modality, user)
+
+
 @app.get("/execution-history")
 def get_all_execution_history(user: User = Depends(current_user)):
     return get_execution_history(user_id=user.id)
@@ -828,6 +859,164 @@ def get_execution_history_item(
         )
 
     return execution
+
+
+class CreateChatRequest(BaseModel):
+    title: str | None = None
+
+
+def _chat_or_404(chat_id: str, user: User) -> dict:
+    chat = chat_store.get_chat(chat_id, user_id=user.id)
+    if chat is None:
+        raise HTTPException(status_code=404, detail="Chat not found.")
+    return chat
+
+
+@app.get("/chats")
+def list_user_chats(user: User = Depends(current_user)):
+    return chat_store.list_chats(user_id=user.id)
+
+
+@app.post("/chats")
+def create_user_chat(
+    body: CreateChatRequest | None = None,
+    user: User = Depends(current_user),
+):
+    title = ((body.title if body else None) or "").strip()[:80]
+    return chat_store.create_chat(
+        user_id=user.id,
+        title=title or chat_store.DEFAULT_TITLE,
+    )
+
+
+@app.delete("/chats/{chat_id}")
+def delete_user_chat(chat_id: str, user: User = Depends(current_user)):
+    if not chat_store.delete_chat(chat_id, user_id=user.id):
+        raise HTTPException(status_code=404, detail="Chat not found.")
+    return {"message": "Chat deleted.", "chat_id": chat_id}
+
+
+@app.get("/chats/{chat_id}/messages")
+def get_chat_messages(chat_id: str, user: User = Depends(current_user)):
+    _chat_or_404(chat_id, user)
+    return chat_store.list_messages(chat_id, user_id=user.id)
+
+
+def _run_summary(payload: dict) -> tuple[bool | None, list[dict]]:
+    """(success, skills that ran) for an /execute payload, for the chat bubble."""
+
+    result = payload.get("execution_result")
+    runs = payload.get("skill_runs") or []
+    if result is not None:
+        success: bool | None = bool(result.success)
+    elif runs:
+        success = all(run.success for run in runs)
+    else:
+        success = None
+    skills = [
+        {"name": item.skill_name, "environment": item.environment}
+        for item in (payload.get("resolved_skills") or [])
+    ]
+    return success, skills
+
+
+@app.post("/chats/{chat_id}/message")
+def send_chat_message(
+    chat_id: str,
+    request: ExecuteRequest,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(current_user),
+):
+    """Run a command inside a chat.
+
+    The recent messages, the chat summary and the user's remembered facts are
+    given to the skill resolver so follow-ups ("do the same for the other
+    one") work. Nothing is saved if the run raises, so a failed request leaves
+    no orphan user message and can simply be retried.
+    """
+
+    chat = _chat_or_404(chat_id, user)
+    history = chat_store.list_messages(chat_id, user_id=user.id)
+    summarized = int(chat.get("summarized_count") or 0)
+
+    command = _transcribe_request(request)
+    context = chat_memory.build_context(
+        summary=chat.get("compacted_summary"),
+        facts=profile_store.get_facts(user_id=user.id),
+        messages=history,
+        summarized_count=summarized,
+    )
+
+    payload = _execute_command(command, request.modality, user, context)
+
+    success, skills = _run_summary(payload)
+    resolved_ids = [
+        item.skill_id for item in (payload.get("resolved_skills") or [])
+    ]
+
+    user_message = chat_store.add_message(
+        chat_id,
+        role="user",
+        content=command,
+        modality=request.modality,
+        user_id=user.id,
+    )
+    assistant_message = chat_store.add_message(
+        chat_id,
+        role="assistant",
+        content=payload["text"],
+        modality=request.modality,
+        speakable=payload.get("speakable"),
+        resolved_skill_ids=resolved_ids,
+        meta={"success": success, "skills": skills},
+        user_id=user.id,
+    )
+
+    is_first = not history and chat.get("title") == chat_store.DEFAULT_TITLE
+    updated_chat = chat_store.update_chat(
+        chat_id,
+        {"title": chat_memory.make_title(command)} if is_first else {},
+        user_id=user.id,
+    ) or chat
+
+    all_messages = [*history, user_message, assistant_message]
+    if chat_memory.messages_to_compact(all_messages, summarized):
+        background_tasks.add_task(
+            chat_memory.compact_chat,
+            chat,
+            all_messages,
+            user_id=user.id,
+        )
+
+    return {
+        **payload,
+        "chat": updated_chat,
+        "user_message": user_message,
+        "assistant_message": assistant_message,
+    }
+
+
+@app.get("/memory")
+def get_memory(user: User = Depends(current_user)):
+    """What CopyCat remembers about the signed-in user."""
+
+    return {"facts": profile_store.get_facts(user_id=user.id)}
+
+
+@app.delete("/memory/{fact_id}")
+def forget_fact(fact_id: str, user: User = Depends(current_user)):
+    facts = profile_store.get_facts(user_id=user.id)
+    kept = [fact for fact in facts if fact.get("id") != fact_id]
+    if len(kept) == len(facts):
+        raise HTTPException(status_code=404, detail="Fact not found.")
+    profile_store.save_facts(kept, user_id=user.id)
+    return {"facts": kept}
+
+
+@app.delete("/memory")
+def forget_everything(user: User = Depends(current_user)):
+    profile_store.clear_facts(user_id=user.id)
+    return {"facts": []}
 
 
 class ProviderRequest(BaseModel):

@@ -20,6 +20,7 @@ RESOLVER_MODEL = os.getenv("RESOLVER_MODEL", "gemini-3.1-flash-lite")
 def resolve_skills(
     command: str,
     skills: list[dict],
+    context: str = "",
 ) -> ResolveSkillsResult | None:
     """
     Determine which accepted skill(s) best match the user's command and
@@ -33,12 +34,22 @@ def resolve_skills(
         if skill.get("name")
     }
 
+    context_block = ""
+    if context.strip():
+        context_block = f"""
+Conversation context (use it ONLY to understand references such as "the same
+one", "again", "my usual folder"; the command below is what to act on):
+
+{context.strip()}
+"""
+
     prompt = f"""
 You are the Skill Resolver for CopyCat.
 
 CopyCat is a personal AI assistant that learns digital skills from user
 demonstrations.
 
+{context_block}
 The user has given this command:
 
 "{command}"

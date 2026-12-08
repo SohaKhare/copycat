@@ -45,17 +45,18 @@ Open <http://localhost:3000>, click through to `/app`, sign in with your email (
 - **Teach** from a video upload (`POST /upload-video`) or a spoken/typed description (`POST /teach-skill`).
 - **Privacy filter** (on by default): local OCR (RapidOCR) finds emails, phone numbers, SSN/card/ID-like numbers and password labels in frames and covers them with black boxes before any frame goes to Gemini.
 - **Sign-in**: passwordless magic link (Supabase Auth); every API route requires a valid token, and skills/history are scoped to the signed-in user.
+- **Chat & memory**: conversations with context. Each turn the resolver sees your last messages, a model-written summary of older ones (compacted past 10 messages) and lasting facts CopyCat remembers about you (name, preferred folders; never passwords or other secrets). **New chat** starts clean; facts are listed and can be forgotten in Settings.
 - **Skill review**: pending → accepted/rejected, edit, mark tested, delete.
 - **Run** (`POST /execute`): Gemini resolves one *or several* accepted skills with order and parameters; the orchestrator plans and runs them in sequence, stopping at the first failure; every run is stored in `execution_history`.
 - **Executors**: `windows` and `macos` (sandboxed workspace file operations), `browser` (Google ADK agent driving Playwright MCP).
 - **Replies**: every response carries `text`, `speakable`, `modality`; voice turns also return synthesized WAV audio.
 - **Bring your own key**: add any AI provider (OpenAI, Anthropic, Gemini, Groq, OpenRouter, Ollama, any OpenAI-compatible server…) in Settings; ordered failover between them.
 
-See the [backend](backend/README.md) and [frontend](frontend/README.md) READMEs for details, and [docs/ROADMAP.md](docs/ROADMAP.md) for what is not built yet (chat history, form-fill skill type, user profiles, Sarvam).
+See the [backend](backend/README.md) and [frontend](frontend/README.md) READMEs for details, and [docs/ROADMAP.md](docs/ROADMAP.md) for what is not built yet (form-fill skill type, Sarvam voice).
 
 ## Known limitations
 
 - Sign-in is a Supabase magic link; skills and history are private per user. Settings (AI keys, workspace folder) are per machine, not per account. For a quick single-user run without sign-in set `AUTH_DISABLED=true` (backend) and `NEXT_PUBLIC_AUTH_DISABLED=true` (frontend).
 - File skills run in a workspace folder you choose in **Settings** (default `~/CopyCatWorkspace`). Linux has no file executor.
-- Commands are stateless — there is no chat/conversation context.
+- Context lives in **Chat** (`/app/chat`). Dashboard commands (`POST /execute`) are one-shot and stateless. Memory facts are extracted by the model, so they can be imperfect; review them in Settings.
 - Intended distribution is clone-and-run (judges/developers), not a hosted app: file operations need the backend on the user's own machine.

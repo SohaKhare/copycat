@@ -41,11 +41,11 @@ isProject: false
 > | 0 Stabilize | Done | `VoiceCommand`, deduplicated `api.ts`, `tenacity` declared. Dashboard previews now load live skills/history. |
 > | 1 Keys + reply format | Done | `ai/gemini_client.py` multi-key + model failover; `{text, speakable, modality}` contract in `ai/user_reply.py`. Added Groq text/Whisper fallback. |
 > | 2 Combined skills | Done | Resolver returns ordered 0..N skills; `ai/orchestrator.py` runs them sequentially, merges browser skills, stops on failure; `scripts/test_composition.py`. |
-> | 3 Chat + multi-chat | Not started | No `chats` tables/routes/UI; commands are stateless. |
+> | 3 Chat + multi-chat | Done | `chats`/`chat_messages`, `POST /chats/{id}/message`, summary compaction, `/app/chat` UI with New chat. The dashboard command box stays one-shot. |
 > | 4 Voice | Partial | Web voice works via MediaRecorder → `/execute` → Groq/Gemini STT → Gemini TTS (WAV, voice turns only). **Sarvam was not used.** No `/voice/transcribe` or `/voice/speak` routes. |
 > | 5 Form-fill | Not started | No `skill_type`, no field-level steps. |
 > | 6 Privacy | Done (different approach) | `video/privacy.py` uses **RapidOCR + regex** and black boxes, not UI-DETR. Settings toggle + `privacy_filter` upload param. |
-> | 7 Profiles | Not started | No `user_profiles`, no Forget control. |
+> | 7 Profiles | Partial | `user_profiles.facts` filled from chat compaction; Settings "CopyCat remembers" with Forget. Not filled from executions or accepted skills yet. |
 > | 8 Polish | Partial | Added `/teach-skill` (teach by description) and a macOS executor. No demo script. |
 >
 > The "What already works" and phase bodies below describe the plan as written and are partly outdated.
