@@ -1,5 +1,6 @@
 "use client";
 
+import { Orb } from "@/components/ui/Brand";
 import {
   useCallback,
   useEffect,
@@ -44,14 +45,7 @@ const ENV_LABEL: Record<string, string> = {
 };
 
 function Avatar() {
-  return (
-    <span
-      aria-hidden="true"
-      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent text-caption font-bold text-on-accent"
-    >
-      C
-    </span>
-  );
+  return <Orb className="mt-1 h-5 w-5" />;
 }
 
 function UserMessage({ text }: { text: string }) {
@@ -147,13 +141,8 @@ function EmptyChat({
 
   return (
     <div className="m-auto flex w-full max-w-xl flex-col items-center px-2 text-center">
-      <span
-        aria-hidden="true"
-        className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-body-lg font-bold text-on-accent"
-      >
-        C
-      </span>
-      <h1 className="mt-4 text-h3 text-ink">What should CopyCat do?</h1>
+      <Orb className="h-12 w-12" />
+      <h1 className="mt-4 text-h2 text-ink">What should I do for you?</h1>
       {skills !== null && ready.length === 0 ? (
         <>
           <p className="mt-2 max-w-sm text-base text-ink-secondary">

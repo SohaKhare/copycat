@@ -1,7 +1,7 @@
 "use client";
 
+import { Wordmark } from "@/components/ui/Brand";
 import { useEffect, useState, type FormEvent } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -61,15 +61,7 @@ export default function LoginPage() {
   return (
     <main className="flex flex-1 items-center justify-center px-6 py-16">
       <Card className="w-full max-w-md p-8">
-        <Link href="/" className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-caption font-bold text-on-accent"
-          >
-            C
-          </span>
-          <span className="text-body-lg font-semibold text-ink">CopyCat</span>
-        </Link>
+        <Wordmark />
 
         {!AUTH_CONFIGURED ? (
           <p className="mt-6 text-small text-ink-secondary">

@@ -1,7 +1,7 @@
 "use client";
 
+import { Wordmark } from "@/components/ui/Brand";
 import { useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconMenu, IconX } from "@/components/ui/Icons";
 import { AccountBadge } from "./AccountBadge";
@@ -16,17 +16,7 @@ import { SidebarNav } from "./SidebarNav";
  */
 
 function Brand({ className }: { className?: string }) {
-  return (
-    <Link href="/app" className={className}>
-      <span
-        aria-hidden="true"
-        className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-caption font-bold text-on-accent"
-      >
-        C
-      </span>
-      <span className="text-body-lg font-semibold text-ink">CopyCat</span>
-    </Link>
-  );
+  return <Wordmark href="/app" className={className} />;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -61,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex w-full flex-1 flex-col lg:flex-row">
       {/* Mobile top bar */}
       <header className="sticky top-0 z-40 flex h-12 items-center justify-between border-b border-line bg-cream px-3 lg:hidden">
-        <Brand className="flex items-center gap-2 px-1" />
+        <Brand className="px-1" />
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -75,7 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Desktop rail */}
       <aside className="sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col border-r border-line bg-beige lg:flex">
-        <Brand className="flex items-center gap-2 px-5 py-4" />
+        <Brand className="px-5 py-4" />
         <SidebarNav className="flex-1" />
         <AccountBadge />
       </aside>
@@ -95,7 +85,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-line bg-beige shadow-soft"
           >
             <div className="flex items-center justify-between pr-2">
-              <Brand className="flex items-center gap-2 px-5 py-4" />
+              <Brand className="px-5 py-4" />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}

@@ -11,17 +11,17 @@
 
 :root {
   color-scheme: light;
-  --bg: #fbfaf8;
-  --sidebar: #f6f4f0;
+  --bg: #fcf8f2;
+  --sidebar: #f7f1e8;
   --surface: #ffffff;
-  --hover: #f1eee9;
-  --border: #e8e4dd;
+  --hover: #f1e9dd;
+  --border: #e9dfd0;
   --text: #2b2926;
   --text-2: #6b665f;
   --text-3: #9a948b;
-  --accent: #2f6fde;
-  --accent-hover: #2559b8;
-  --accent-soft: #e8f0fd;
+  --accent: #c94a17;
+  --accent-hover: #a63a10;
+  --accent-soft: #fde9db;
   --on-accent: #ffffff;
   --success: #2e7d5b;
   --warning: #b26a00;
@@ -40,10 +40,10 @@
   --text: #eceae6;
   --text-2: #a8a29a;
   --text-3: #7c766e;
-  --accent: #6f9bff;
-  --accent-hover: #8badff;
-  --accent-soft: #22304d;
-  --on-accent: #10131a;
+  --accent: #ff8d57;
+  --accent-hover: #ffa77d;
+  --accent-soft: #3a2418;
+  --on-accent: #1c1008;
   --success: #5dbb92;
   --warning: #e0a340;
   --danger: #f0746b;
@@ -70,9 +70,9 @@
   --color-info: var(--accent);
 
   /* One typeface (Inter); mono only for paths, code and ids. */
-  --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+    --font-heading: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
 
   /* Type scale: 14px is the app default. */
   --text-base: 0.875rem;
@@ -109,6 +109,13 @@ html {
   scroll-behavior: smooth;
 }
 
+button,
+a {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 180ms;
+  transition-timing-function: ease;
+}
+
 body {
   background-color: var(--bg);
   color: var(--text);
@@ -122,8 +129,10 @@ h3,
 h4,
 h5,
 h6 {
+  font-family: var(--font-heading);
   font-weight: 600;
 }
+
 
 h1,
 h2 {
