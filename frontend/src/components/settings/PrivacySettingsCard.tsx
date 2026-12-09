@@ -2,45 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
+import { Switch } from "@/components/ui/Switch";
 import {
   getHidePersonalDetails,
   PRIVACY_SETTING_DESCRIPTION,
   PRIVACY_SETTING_LABEL,
   setHidePersonalDetails,
 } from "@/lib/privacy-settings";
-import { cn } from "@/lib/utils";
-
-function PrivacyToggle({
-  enabled,
-  onChange,
-}: {
-  enabled: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={enabled}
-      aria-label={PRIVACY_SETTING_LABEL}
-      onClick={() => onChange(!enabled)}
-      className={cn(
-        "relative inline-flex h-7 w-12 shrink-0 rounded-full border transition-colors duration-200",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft",
-        enabled
-          ? "border-accent bg-accent"
-          : "border-line bg-surface",
-      )}
-    >
-      <span
-        className={cn(
-          "pointer-events-none absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow-soft transition-transform duration-200",
-          enabled ? "translate-x-5" : "translate-x-1",
-        )}
-      />
-    </button>
-  );
-}
 
 export function PrivacySettingsCard() {
   const [enabled, setEnabled] = useState(true);
@@ -75,7 +43,7 @@ export function PrivacySettingsCard() {
           </p>
         </div>
         {hydrated ? (
-          <PrivacyToggle enabled={enabled} onChange={handleChange} />
+          <Switch enabled={enabled} onChange={handleChange} label={PRIVACY_SETTING_LABEL} />
         ) : (
           <span
             className="inline-flex h-7 w-12 shrink-0 rounded-full border border-line bg-surface"

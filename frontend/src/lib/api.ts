@@ -395,6 +395,8 @@ export type RunDetails = {
   failedStep: number | null;
   undoable: boolean;
   undone: UndoOutcome[] | null;
+  /** Id of the run that picked this one up after a failure, if any. */
+  resumedAs: string | null;
 };
 
 export function runDetails(item: ExecutionHistoryRecord): RunDetails {
@@ -405,6 +407,7 @@ export function runDetails(item: ExecutionHistoryRecord): RunDetails {
     failedStep: typeof details.failed_step === "number" ? details.failed_step : null,
     undoable: details.undoable === true,
     undone: Array.isArray(details.undone) ? (details.undone as UndoOutcome[]) : null,
+    resumedAs: typeof details.resumed_as === "string" ? details.resumed_as : null,
   };
 }
 
@@ -633,6 +636,8 @@ export type ChatMessage = {
   meta?: {
     success?: boolean | null;
     skills?: { name: string; environment: string }[];
+    /** History rows behind this reply, for steps, undo and resume. */
+    runs?: { id: string; environment: string }[];
   };
 };
 
@@ -661,19 +666,87 @@ export function getChatMessages(chatId: string): Promise<ChatMessage[]> {
   return requestJson<ChatMessage[]>(`/chats/${chatId}/messages`);
 }
 
+/** One step of a plan CopyCat has made but not run yet. */
+export type PlanPreviewStep = {
+  step_number: number;
+  action: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  /** True when the step changes files (false for read-only checks). */
+  changes: boolean;
+};
+
+export type PlanPreviewItem = {
+  skill_id: string;
+  skill_name: string;
+  environment: string;
+  goal: string;
+  changes_files: boolean;
+  includes_delete: boolean;
+  steps: PlanPreviewStep[];
+  /** Best-effort problems found without touching anything, e.g. a missing file. */
+  warnings: { step_number: number; message: string }[];
+};
+
+/** POST /chats/{id}/message with preview: a plan waiting for the user's go-ahead. */
+export type PlanPreviewResponse = {
+  needs_confirmation: true;
+  token: string;
+  expires_in: number;
+  command: string;
+  preview: { reasoning: string; plans: PlanPreviewItem[] };
+};
+
+export function isPlanPreview(
+  response: SendChatResponse | PlanPreviewResponse,
+): response is PlanPreviewResponse {
+  return (response as PlanPreviewResponse).needs_confirmation === true;
+}
+
+/**
+ * Send a chat message. With `preview`, a plan that changes files comes back as
+ * a PlanPreviewResponse instead of running; anything else runs as usual.
+ */
 export function sendChatMessage(
   chatId: string,
   input: ExecuteInput,
-): Promise<SendChatResponse> {
+  options: { preview?: boolean } = {},
+): Promise<SendChatResponse | PlanPreviewResponse> {
   const body =
     typeof input === "string"
       ? { command: input, modality: "text" as const }
       : { modality: "text" as const, ...input };
 
-  return requestJson<SendChatResponse>(`/chats/${chatId}/message`, {
+  return requestJson<SendChatResponse | PlanPreviewResponse>(
+    `/chats/${chatId}/message`,
+    {
+      method: "POST",
+      body: JSON.stringify({ ...body, preview: options.preview === true }),
+    },
+  );
+}
+
+/** Run exactly the plan the user was shown. */
+export function confirmChatRun(
+  chatId: string,
+  token: string,
+): Promise<SendChatResponse> {
+  return requestJson<SendChatResponse>(`/chats/${chatId}/confirm`, {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify({ token }),
   });
+}
+
+/** Drop a plan the user decided not to run. */
+export function cancelChatRun(chatId: string, token: string): Promise<void> {
+  return requestJson<unknown>(`/chats/${chatId}/pending/${token}`, {
+    method: "DELETE",
+  }).then(() => undefined);
+}
+
+/** One execution-history row. */
+export function getExecution(executionId: string): Promise<ExecutionHistoryRecord> {
+  return requestJson<ExecutionHistoryRecord>(`/execution-history/${executionId}`);
 }
 
 /** One thing CopyCat remembers about the user. */

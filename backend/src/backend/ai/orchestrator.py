@@ -48,6 +48,7 @@ def orchestrate_skills(
     modality: Modality,
     user_id: str | None,
     skills_by_id: dict[str, dict] | None = None,
+    preplanned: list[_PlannedSkill] | None = None,
 ) -> OrchestrationResult:
     skills_by_id = skills_by_id or {}
     runs: list[SkillRunResult] = []
@@ -80,7 +81,7 @@ def orchestrate_skills(
         if needs_browser:
             browser_session = acquire_browser_session()
 
-        if _should_merge_browser_skills(ordered_items):
+        if preplanned is None and _should_merge_browser_skills(ordered_items):
             runs, stopped_at_order = _execute_merged_browser_skills(
                 command=command,
                 ordered_items=ordered_items,
@@ -96,6 +97,7 @@ def orchestrate_skills(
                 skills_by_id=skills_by_id,
                 browser_session=browser_session,
                 user_id=user_id,
+                preplanned=preplanned,
             )
     finally:
         if browser_session is not None:
@@ -205,11 +207,12 @@ def _execute_sequential_skills(
     skills_by_id: dict[str, dict],
     browser_session: BrowserExecutionSession | None,
     user_id: str | None,
+    preplanned: list[_PlannedSkill] | None = None,
 ) -> tuple[list[SkillRunResult], int | None]:
     runs: list[SkillRunResult] = []
     stopped_at_order: int | None = None
 
-    planned = _plan_all_skills(
+    planned = preplanned if preplanned is not None else _plan_all_skills(
         command=command,
         resolution=resolution,
         skills_by_id=skills_by_id,
@@ -328,6 +331,21 @@ def _plan_all_skills(
         )
 
     return result
+
+
+def plan_skills(
+    *,
+    command: str,
+    resolution: ResolveSkillsResult,
+    skills_by_id: dict[str, dict],
+) -> list[_PlannedSkill]:
+    """Plan every resolved skill without running anything (used by previews)."""
+
+    return _plan_all_skills(
+        command=command,
+        resolution=resolution,
+        skills_by_id=skills_by_id,
+    )
 
 
 def skill_not_loaded_run(item: ResolvedSkillItem) -> SkillRunResult:

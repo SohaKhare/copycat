@@ -21,7 +21,14 @@ from google.genai.errors import ClientError, ServerError
 
 from backend.auth import User, current_user
 from backend.logging_setup import log
-from backend.voice.command_bridge import run_command
+from backend import pending_runs
+from backend.ai import plan_preview
+from backend.voice.command_bridge import (
+    PreviewOutcome,
+    preview_command,
+    run_command,
+    run_planned,
+)
 from backend.voice.live_agent import VoiceSession
 
 from backend.ai.gemini import analyze_description, analyze_frames, test_gemini
@@ -33,7 +40,7 @@ from backend.ai.voice import (
     transcribe_command,
 )
 
-from backend.models.execution import ExecuteRequest
+from backend.models.execution import ConfirmRequest, ExecuteRequest
 from backend.models.skill import EditSkillRequest, Skill
 
 from backend.storage.skills import (
@@ -731,8 +738,17 @@ def _execute_command(
     modality: str,
     user: User,
     context: str = "",
+    *,
+    chat_id: str | None = None,
+    preview: bool = False,
+    pending: "pending_runs.PendingRun | None" = None,
 ) -> dict:
-    """Resolve -> plan -> execute `command` for `user`; returns the /execute payload."""
+    """Resolve -> plan -> execute `command` for `user`; returns the /execute payload.
+
+    With `preview=True` (chat only), a plan that changes files is not run: it is
+    held and `{"needs_confirmation": True, ...}` is returned instead. Passing a
+    confirmed `pending` run executes exactly that plan.
+    """
 
     log.info("/execute [%s] command=%r", modality, command)
 
@@ -745,12 +761,48 @@ def _execute_command(
         )
 
     try:
-        pipeline_result = run_command(
-            command=command,
-            modality=modality,
-            user_id=user.id,
-            context=context,
-        )
+        if pending is not None:
+            pipeline_result = run_planned(
+                command=pending.command,
+                modality=pending.modality,
+                user_id=user.id,
+                resolution=pending.resolution,
+                planned=pending.planned,
+            )
+        elif preview:
+            outcome = preview_command(
+                command=command,
+                modality=modality,
+                user_id=user.id,
+                context=context,
+            )
+            if isinstance(outcome, PreviewOutcome):
+                held = pending_runs.put(
+                    user_id=user.id,
+                    chat_id=chat_id or "",
+                    command=command,
+                    modality=modality,
+                    resolution=outcome.resolution,
+                    planned=outcome.planned,
+                )
+                return {
+                    "needs_confirmation": True,
+                    "token": held.token,
+                    "expires_in": pending_runs.TTL_SECONDS,
+                    "command": command,
+                    "preview": {
+                        "reasoning": outcome.resolution.reasoning,
+                        "plans": [plan_preview.describe(p) for p in outcome.plans],
+                    },
+                }
+            pipeline_result = outcome
+        else:
+            pipeline_result = run_command(
+                command=command,
+                modality=modality,
+                user_id=user.id,
+                context=context,
+            )
 
     except HTTPException:
         raise
@@ -924,6 +976,8 @@ def resume_execution(
         raise HTTPException(status_code=400, detail="This run did not fail part-way.")
     if details.get("undone") is not None:
         raise HTTPException(status_code=409, detail="This run was undone, so it cannot be resumed.")
+    if details.get("resumed_as"):
+        raise HTTPException(status_code=409, detail="This run was already resumed.")
 
     plan = ExecutionPlan(**execution["execution_plan"])
     plan = plan.model_copy(
@@ -941,6 +995,12 @@ def resume_execution(
         execution_result=result.model_dump(),
         user_id=user.id,
     )
+
+    # Mark the original so it is not offered for resuming a second time.
+    original = dict(execution.get("execution_result") or {})
+    original["details"] = {**details, "resumed_as": saved["id"]}
+    update_execution_result(execution_id, original, user_id=user.id)
+
     return {"execution_result": result, "execution_history": saved}
 
 
@@ -1030,8 +1090,47 @@ def send_chat_message(
         summarized_count=summarized,
     )
 
-    payload = _execute_command(command, request.modality, user, context)
+    if request.preview:
+        payload = _execute_command(
+            command, request.modality, user, context,
+            chat_id=chat_id, preview=True,
+        )
+        if payload.get("needs_confirmation"):
+            # Nothing is saved yet: the chat only records what actually ran.
+            return payload
+    else:
+        payload = _execute_command(command, request.modality, user, context)
 
+    return _save_chat_turn(
+        chat, history, summarized, command, request.modality, payload,
+        background_tasks, user,
+    )
+
+
+def _run_refs(payload: dict) -> list[dict]:
+    """The history rows behind a reply, so the chat can show steps, undo and resume."""
+
+    refs = []
+    for run in payload.get("skill_runs") or []:
+        record = run.execution_history or {}
+        if record.get("id"):
+            refs.append({"id": record["id"], "environment": run.environment})
+    return refs
+
+
+def _save_chat_turn(
+    chat: dict,
+    history: list[dict],
+    summarized: int,
+    command: str,
+    modality: str,
+    payload: dict,
+    background_tasks: BackgroundTasks,
+    user: User,
+) -> dict:
+    """Save one finished turn (user message + reply) and maybe schedule compaction."""
+
+    chat_id = chat["id"]
     success, skills = _run_summary(payload)
     resolved_ids = [
         item.skill_id for item in (payload.get("resolved_skills") or [])
@@ -1041,17 +1140,17 @@ def send_chat_message(
         chat_id,
         role="user",
         content=command,
-        modality=request.modality,
+        modality=modality,
         user_id=user.id,
     )
     assistant_message = chat_store.add_message(
         chat_id,
         role="assistant",
         content=payload["text"],
-        modality=request.modality,
+        modality=modality,
         speakable=payload.get("speakable"),
         resolved_skill_ids=resolved_ids,
-        meta={"success": success, "skills": skills},
+        meta={"success": success, "skills": skills, "runs": _run_refs(payload)},
         user_id=user.id,
     )
 
@@ -1077,6 +1176,47 @@ def send_chat_message(
         "user_message": user_message,
         "assistant_message": assistant_message,
     }
+
+
+@app.post("/chats/{chat_id}/confirm")
+def confirm_chat_run(
+    chat_id: str,
+    request: ConfirmRequest,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(current_user),
+):
+    """Run a previewed plan exactly as shown, then save the turn to the chat."""
+
+    chat = _chat_or_404(chat_id, user)
+    pending = pending_runs.take(request.token, user_id=user.id, chat_id=chat_id)
+    if pending is None:
+        raise HTTPException(
+            status_code=404,
+            detail="That preview expired or was already used. Please ask again.",
+        )
+
+    history = chat_store.list_messages(chat_id, user_id=user.id)
+    summarized = int(chat.get("summarized_count") or 0)
+    payload = _execute_command(
+        pending.command, pending.modality, user, pending=pending
+    )
+    return _save_chat_turn(
+        chat, history, summarized, pending.command, pending.modality, payload,
+        background_tasks, user,
+    )
+
+
+@app.delete("/chats/{chat_id}/pending/{token}")
+def cancel_chat_run(
+    chat_id: str,
+    token: str,
+    user: User = Depends(current_user),
+):
+    """Drop a previewed plan the user decided not to run."""
+
+    _chat_or_404(chat_id, user)
+    pending_runs.discard(token, user_id=user.id, chat_id=chat_id)
+    return {"cancelled": True}
 
 
 @app.get("/memory")

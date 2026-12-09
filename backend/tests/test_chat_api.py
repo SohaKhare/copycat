@@ -117,6 +117,7 @@ def main_module(fake_db):
         sys.modules.pop(name, None)
     import backend.main as main
 
+    main._orig_execute_command = main._execute_command
     yield main
     for name in [m for m in sys.modules if m.startswith("backend.storage")] + ["backend.main"]:
         sys.modules.pop(name, None)
@@ -212,7 +213,7 @@ def test_message_is_saved_with_title_and_meta(env):
     assert body["user_message"]["role"] == "user"
     assistant = body["assistant_message"]
     assert assistant["content"] == "Did: sort my pdfs"
-    assert assistant["meta"] == {"success": True, "skills": [{"name": "Sort PDFs", "environment": "macos"}]}
+    assert assistant["meta"] == {"success": True, "skills": [{"name": "Sort PDFs", "environment": "macos"}], "runs": []}
     assert assistant["resolved_skill_ids"] == ["s1"]
 
     stored = env.client.get(f"/chats/{chat_id}/messages", headers=env.a).json()
@@ -405,6 +406,12 @@ def test_resume_continues_from_the_failed_step_only(env, main_module, workspace)
     assert "resumed from step 2" in saved["command"]
     assert [s["step_number"] for s in saved["execution_plan"]["steps"]] == [2, 3]
 
+    # The original is marked as resumed and cannot be resumed again.
+    original = env.client.get(f"/execution-history/{record['id']}", headers=env.a).json()
+    assert original["execution_result"]["details"]["resumed_as"] == saved["id"]
+    again = env.client.post(f"/execution-history/{record['id']}/resume", headers=env.a)
+    assert again.status_code == 409 and "already resumed" in again.json()["detail"]
+
 
 def test_resume_rejects_a_run_that_succeeded_or_was_undone(env, main_module, workspace):
     ok = _record_run(main_module, _plan([("create_folder", {"folder_path": "A"})]))
@@ -416,3 +423,142 @@ def test_resume_rejects_a_run_that_succeeded_or_was_undone(env, main_module, wor
     ]))
     assert env.client.post(f"/execution-history/{failed['id']}/undo", headers=env.a).status_code == 200
     assert env.client.post(f"/execution-history/{failed['id']}/resume", headers=env.a).status_code == 409
+
+
+# --- Phase D2: preview, confirm, cancel --------------------------------------
+
+
+@pytest.fixture
+def preview_env(env, main_module, monkeypatch):
+    """Real _execute_command, with the model-backed steps replaced by stubs."""
+
+    from backend import pending_runs
+    from backend.voice.command_bridge import PreviewOutcome
+
+    pending_runs.clear()
+    monkeypatch.setattr(main_module, "_execute_command", main_module._orig_execute_command)
+    monkeypatch.setattr(main_module, "get_accepted_skills", lambda user_id: [{"id": "s1"}])
+
+    calls = types.SimpleNamespace(planned_runs=[], previews=0, changing=True)
+    resolution = types.SimpleNamespace(reasoning="because", skills=[])
+    skill = types.SimpleNamespace(skill_id="s1", skill_name="Sort", environment="macos")
+
+    def finished(command):
+        reply = types.SimpleNamespace(text=f"Did: {command}", speakable=None)
+        return types.SimpleNamespace(
+            reply=reply, resolved_skill=None, resolved_skills=[skill], reasoning="",
+            skill_runs=[], execution_plan=None, execution_result=types.SimpleNamespace(success=True),
+            execution_history=None, stopped_at_order=None,
+        )
+
+    def fake_preview(command, modality, user_id, context=""):
+        calls.previews += 1
+        if not calls.changing:
+            return finished(command)
+        plan = _plan([("create_folder", {"folder_path": "Out"}), ("move_file", {"source_path": "gone.txt", "destination_folder": "Out"})])
+        return PreviewOutcome(resolution=resolution, planned=[types.SimpleNamespace(execution_plan=plan)], plans=[plan])
+
+    def fake_run_planned(command, modality, user_id, resolution, planned):
+        calls.planned_runs.append((command, planned))
+        done = finished(command)
+        done.skill_runs = [types.SimpleNamespace(environment="macos", execution_history={"id": "hist-1"})]
+        return done
+
+    monkeypatch.setattr(main_module, "preview_command", fake_preview)
+    monkeypatch.setattr(main_module, "run_planned", fake_run_planned)
+    env.calls = calls
+    return env
+
+
+def _preview(env, chat_id, text="sort it", headers=None):
+    return env.client.post(
+        f"/chats/{chat_id}/message", json={"command": text, "preview": True},
+        headers=headers or env.a,
+    )
+
+
+def test_preview_returns_the_plan_and_saves_nothing(preview_env, workspace):
+    env = preview_env
+    chat_id = _new_chat(env, env.a)
+    body = _preview(env, chat_id).json()
+
+    assert body["needs_confirmation"] is True and body["token"]
+    [plan] = body["preview"]["plans"]
+    assert plan["changes_files"] is True
+    assert [s["action"] for s in plan["steps"]] == ["create_folder", "move_file"]
+    assert plan["warnings"] == [{"step_number": 2, "message": "gone.txt doesn't exist yet."}]
+
+    assert env.calls.planned_runs == []  # nothing ran
+    assert env.client.get(f"/chats/{chat_id}/messages", headers=env.a).json() == []
+    assert not (workspace / "Out").exists()
+
+
+def test_confirm_runs_exactly_the_held_plan_then_saves_the_turn(preview_env):
+    env = preview_env
+    chat_id = _new_chat(env, env.a)
+    held = _preview(env, chat_id).json()
+
+    response = env.client.post(f"/chats/{chat_id}/confirm", json={"token": held["token"]}, headers=env.a)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["text"] == "Did: sort it"
+    assert body["user_message"]["content"] == "sort it"
+    assert body["assistant_message"]["role"] == "assistant"
+    assert body["assistant_message"]["meta"]["runs"] == [{"id": "hist-1", "environment": "macos"}]
+    [(command, planned)] = env.calls.planned_runs
+    assert command == "sort it" and planned[0].execution_plan.steps[0].action == "create_folder"
+
+    messages = env.client.get(f"/chats/{chat_id}/messages", headers=env.a).json()
+    assert [m["role"] for m in messages] == ["user", "assistant"]
+
+
+def test_a_preview_can_only_be_confirmed_once(preview_env):
+    env = preview_env
+    chat_id = _new_chat(env, env.a)
+    token = _preview(env, chat_id).json()["token"]
+    assert env.client.post(f"/chats/{chat_id}/confirm", json={"token": token}, headers=env.a).status_code == 200
+    again = env.client.post(f"/chats/{chat_id}/confirm", json={"token": token}, headers=env.a)
+    assert again.status_code == 404 and "expired or was already used" in again.json()["detail"]
+    assert len(env.calls.planned_runs) == 1
+
+
+def test_someone_else_cannot_confirm_my_preview(preview_env):
+    env = preview_env
+    chat_id = _new_chat(env, env.a)
+    token = _preview(env, chat_id).json()["token"]
+    assert env.client.post(f"/chats/{chat_id}/confirm", json={"token": token}, headers=env.b).status_code == 404
+    assert env.calls.planned_runs == []
+    # ...and it is still mine to confirm
+    assert env.client.post(f"/chats/{chat_id}/confirm", json={"token": token}, headers=env.a).status_code == 200
+
+
+def test_a_preview_cannot_be_confirmed_in_another_chat(preview_env):
+    env = preview_env
+    first, second = _new_chat(env, env.a), _new_chat(env, env.a)
+    token = _preview(env, first).json()["token"]
+    assert env.client.post(f"/chats/{second}/confirm", json={"token": token}, headers=env.a).status_code == 404
+
+
+def test_cancel_discards_the_preview(preview_env):
+    env = preview_env
+    chat_id = _new_chat(env, env.a)
+    token = _preview(env, chat_id).json()["token"]
+    assert env.client.delete(f"/chats/{chat_id}/pending/{token}", headers=env.a).status_code == 200
+    assert env.client.post(f"/chats/{chat_id}/confirm", json={"token": token}, headers=env.a).status_code == 404
+    assert env.calls.planned_runs == []
+    assert env.client.get(f"/chats/{chat_id}/messages", headers=env.a).json() == []
+
+
+def test_plans_that_change_nothing_run_straight_away(preview_env):
+    env = preview_env
+    env.calls.changing = False
+    chat_id = _new_chat(env, env.a)
+    body = _preview(env, chat_id, "what is in Downloads").json()
+    assert "needs_confirmation" not in body
+    assert body["user_message"]["content"] == "what is in Downloads"
+    assert len(env.client.get(f"/chats/{chat_id}/messages", headers=env.a).json()) == 2
+
+
+def test_confirm_and_cancel_need_sign_in(env):
+    assert env.client.post("/chats/x/confirm", json={"token": "t"}).status_code == 401
+    assert env.client.delete("/chats/x/pending/t").status_code == 401

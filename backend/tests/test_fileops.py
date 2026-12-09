@@ -215,3 +215,33 @@ def test_failed_run_names_the_failed_step_and_stays_undoable(run, workspace):
     assert result.details["undoable"] is True
     assert not (workspace / "NeverRuns").exists()
     assert "File not found: missing.txt" in result.message
+
+
+def test_undo_removes_parent_folders_the_run_created(run, workspace):
+    result = run([("create_folder", {"folder_path": "Study/Year1/OS"})])
+    assert (workspace / "Study/Year1/OS").is_dir()
+    assert all(o["ok"] for o in fileops.undo_steps(result.details["steps"]))
+    assert not (workspace / "Study").exists()
+
+
+def test_undo_keeps_a_parent_that_already_existed(run, workspace):
+    (workspace / "Study").mkdir()
+    result = run([("create_folder", {"folder_path": "Study/OS"})])
+    assert all(o["ok"] for o in fileops.undo_steps(result.details["steps"]))
+    assert (workspace / "Study").is_dir() and not (workspace / "Study/OS").exists()
+
+
+def test_undo_stops_at_a_parent_that_gained_user_files(run, workspace):
+    result = run([("create_folder", {"folder_path": "Study/OS"})])
+    (workspace / "Study" / "mine.txt").write_text("keep")
+    [outcome] = fileops.undo_steps(result.details["steps"])
+    assert outcome["ok"] is False and "not empty" in outcome["reason"]
+    assert (workspace / "Study/mine.txt").exists() and not (workspace / "Study/OS").exists()
+
+
+def test_undoing_a_trash_step_leaves_no_empty_trash_slot(run, workspace):
+    (workspace / "x.txt").write_text("x")
+    result = run([("delete_to_trash", {"path": "x.txt"})])
+    fileops.undo_steps(result.details["steps"])
+    assert (workspace / "x.txt").read_text() == "x"
+    assert not any((workspace / fileops.TRASH_DIR).iterdir())

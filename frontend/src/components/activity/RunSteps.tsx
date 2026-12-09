@@ -45,14 +45,14 @@ export function RunSteps({
   item: ExecutionHistoryRecord;
   onChanged: () => void;
 }) {
-  const { steps, failedStep, undoable, undone } = runDetails(item);
+  const { steps, failedStep, undoable, undone, resumedAs } = runDetails(item);
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [busy, setBusy] = useState<"undo" | "resume" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (steps.length === 0) return null;
 
-  const canResume = failedStep !== null && undone === null;
+  const canResume = failedStep !== null && undone === null && resumedAs === null;
   const canUndo = undoable && undone === null;
   const leftAlone = (undone ?? []).filter((o) => !o.ok);
 
@@ -105,6 +105,12 @@ export function RunSteps({
             <li key={`${o.step_number}-${index}`}>{o.reason}</li>
           ))}
         </ul>
+      )}
+
+      {resumedAs !== null && (
+        <p className="mt-4 text-small text-ink-secondary">
+          This run was picked up from step {failedStep} in a newer run. See it in Activity.
+        </p>
       )}
 
       {error && (

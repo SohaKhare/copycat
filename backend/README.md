@@ -17,6 +17,7 @@ Copy `.env.example` to `.env` first. Requires Python ≥ 3.13, and `npx` (Node) 
 ```bash
 cd backend
 uv run --group dev pytest
+uv run python -m backend.evals              # fixed task suite: success rate + latency (no API key needed)
 ```
 
 Covers the workspace setting (validation, precedence, persistence) and the Windows/macOS file executors (path traversal, symlink escape, overwrite protection, plan failure handling). No API keys or Supabase needed.
@@ -71,6 +72,9 @@ video/privacy.py         RapidOCR + regex detection, black-box redaction written
 executors/router.py      plan.environment → windows | macos | browser (OS must match for non-browser)
 workspace.py             user-chosen workspace folder (saved setting → COPYCAT_WORKSPACE → ~/CopyCatWorkspace)
 executors/windows.py     sandboxed file ops (find/create/rename folder, find/move/copy/rename file, zip, delete-to-trash, verify_exists)
+ai/plan_preview.py       which steps change files; read-only preflight warnings (missing source, outside workspace)
+pending_runs.py          previewed plans waiting for Run (in memory, single-use, expiring)
+evals/                   fixed task suite (20 tasks: real work, undo-restores-start, refused-and-unchanged safety tasks)
 executors/fileops.py     shared by macOS/Windows: new verbs, per-step verification, undo journal, stop-at-first-failure runner
 executors/macos.py       same verbs
 executors/browser*.py    Google ADK LlmAgent + Playwright MCP toolset; browser_permission.py blocks
@@ -107,7 +111,9 @@ Sign-in is a Supabase Auth **magic link**, done by the frontend. It sends the se
 | `DELETE /skills/{id}` | Delete. |
 | `POST /resolve-skill` | Dry-run resolution of a text command. |
 | `GET/POST /chats`, `DELETE /chats/{id}`, `GET /chats/{id}/messages` | List / create / delete chats; read a chat's messages. |
-| `POST /chats/{id}/message` | Same body as `/execute`. Runs the command with chat context (facts + summary + recent messages), saves the user and assistant messages, titles the chat from its first message, and schedules compaction in the background. Nothing is saved if the run fails. Returns the `/execute` payload plus `chat`, `user_message`, `assistant_message`. |
+| `POST /chats/{id}/message` | Same body as `/execute`. Runs the command with chat context (facts + summary + recent messages), saves the user and assistant messages, titles the chat from its first message, and schedules compaction in the background. Nothing is saved if the run fails. Returns the `/execute` payload plus `chat`, `user_message`, `assistant_message`. With `"preview": true`, a plan that changes files is **not run**: it comes back as `{needs_confirmation, token, preview: {plans}}` (steps plus preflight warnings) and nothing is saved. Read-only and browser plans run straight away. |
+| `POST /chats/{id}/confirm` `{token}` | Run exactly the previewed plan (no second planning call), then save the turn. Tokens are single-use, per user and chat, held in memory for 15 minutes. |
+| `DELETE /chats/{id}/pending/{token}` | Drop a previewed plan. |
 | `GET /memory`, `DELETE /memory/{fact_id}`, `DELETE /memory` | What CopyCat remembers about you; forget one fact or everything. |
 | `POST /execute` | Body `{command}` or `{audio_b64, audio_format, modality: "text"\|"voice"}`. Resolve → plan → execute → log. Returns `resolved_skills`, `skill_runs`, `execution_plan/result/history`, `reply`, `text`, `speakable`, `modality`, `audio_b64`/`audio_mime` (voice only), `stopped_at_order`. |
 | `GET /execution-history`, `GET /execution-history/{id}` | Run records (file runs include per-step results). |

@@ -205,7 +205,8 @@ def undo_for(action: str, result: dict) -> dict | None:
     if action == "delete_to_trash":
         return {"op": "move", "from": result["trash_path"], "to": result["original"]}
     if action == "create_folder" and result.get("created"):
-        return {"op": "rmdir", "path": result["path"]}
+        paths = result.get("created_paths") or [result["path"]]
+        return {"op": "rmdir", "path": paths[0], "paths": paths}
     if action == "copy_file":
         return {"op": "remove_file", "path": result["destination"]}
     if action == "zip_folder":
@@ -223,6 +224,14 @@ def _inside_workspace(value: str) -> Path:
     return path
 
 
+def _drop_empty_trash_slot(folder: Path) -> None:
+    """After restoring from the trash, remove the now-empty per-item slot folder."""
+
+    trash_root = get_workspace() / TRASH_DIR
+    if folder.parent == trash_root and folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
+
+
 def apply_undo(entry: dict) -> dict:
     """Apply one undo entry. Never raises; reports ok / skipped with a reason."""
 
@@ -237,16 +246,21 @@ def apply_undo(entry: dict) -> dict:
                 return {"ok": False, "reason": f"{target.name} already exists."}
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(source), str(target))
+            _drop_empty_trash_slot(source.parent)
             return {"ok": True, "restored": str(target)}
 
         if op == "rmdir":
-            path = _inside_workspace(entry["path"])
-            if not path.is_dir():
-                return {"ok": False, "reason": f"{path.name} is no longer there."}
-            if any(path.iterdir()):
-                return {"ok": False, "reason": f"{path.name} is not empty, so it was kept."}
-            path.rmdir()
-            return {"ok": True, "removed": str(path)}
+            paths = entry.get("paths") or [entry["path"]]
+            removed = []
+            for value in paths:  # deepest first
+                path = _inside_workspace(value)
+                if not path.is_dir():
+                    return {"ok": False, "reason": f"{path.name} is no longer there."}
+                if any(path.iterdir()):
+                    return {"ok": False, "reason": f"{path.name} is not empty, so it was kept."}
+                path.rmdir()
+                removed.append(str(path))
+            return {"ok": True, "removed": removed[0] if len(removed) == 1 else removed}
 
         if op == "remove_file":
             path = _inside_workspace(entry["path"])
@@ -279,6 +293,21 @@ def undo_steps(steps: list[dict]) -> list[dict]:
 # --- runner ----------------------------------------------------------------
 
 
+def _missing_folders(value: str) -> list[Path]:
+    """Folders a create_folder will have to make, deepest first. Empty if the
+    path is outside the workspace (the step itself will reject it)."""
+
+    workspace = get_workspace()
+    target = (workspace / value).resolve()
+    if target != workspace and workspace not in target.parents:
+        return []
+    missing = []
+    while target != workspace and not target.exists():
+        missing.append(target)
+        target = target.parent
+    return missing
+
+
 def run_file_plan(
     plan: ExecutionPlan,
     *,
@@ -296,9 +325,16 @@ def run_file_plan(
             "description": step.description,
         }
         result: dict | None = None
+        will_create = (
+            _missing_folders(str(step.parameters.get("folder_path") or ""))
+            if step.action == "create_folder" and step.parameters.get("folder_path")
+            else []
+        )
 
         try:
             result = execute_step(step.action, step.parameters)
+            if will_create and isinstance(result, dict) and result.get("created"):
+                result = {**result, "created_paths": [str(p) for p in will_create]}
             entry["verified"] = verify_step(step.action, result)
             entry.update(success=True, result=result, undo=undo_for(step.action, result))
             steps.append(entry)

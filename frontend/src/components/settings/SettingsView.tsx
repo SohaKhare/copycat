@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { AccountCard } from "@/components/settings/AccountCard";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { MemoryCard } from "@/components/settings/MemoryCard";
+import { RunSettingsCard } from "@/components/settings/RunSettingsCard";
 import { PrivacySettingsCard } from "@/components/settings/PrivacySettingsCard";
 import { ProvidersCard } from "@/components/settings/ProvidersCard";
 import { WorkspaceSettingsCard } from "@/components/settings/WorkspaceSettingsCard";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 const SECTIONS: { id: string; label: string; render: () => ReactNode }[] = [
   { id: "providers", label: "AI providers", render: () => <ProvidersCard /> },
   { id: "workspace", label: "Workspace", render: () => <WorkspaceSettingsCard /> },
+  { id: "runs", label: "Safe runs", render: () => <RunSettingsCard /> },
   { id: "privacy", label: "Privacy", render: () => <PrivacySettingsCard /> },
   { id: "memory", label: "Memory", render: () => <MemoryCard /> },
   { id: "appearance", label: "Appearance", render: () => <AppearanceCard /> },

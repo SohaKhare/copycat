@@ -16,17 +16,24 @@ import { Badge } from "@/components/ui/Badge";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { IconCheck, IconMic, IconSend } from "@/components/ui/Icons";
 import { Markdown } from "@/components/ui/Markdown";
+import { PlanPreviewCard } from "@/components/chat/PlanPreviewCard";
+import { RunStepsToggle } from "@/components/chat/RunStepsToggle";
 import {
   ApiError,
+  cancelChatRun,
+  confirmChatRun,
   createChat,
   getChatMessages,
   getSkills,
+  isPlanPreview,
   sendChatMessage,
   type ChatMessage,
   type ExecuteInput,
+  type PlanPreviewResponse,
   type SavedSkill,
   type SendChatResponse,
 } from "@/lib/api";
+import { getConfirmChanges } from "@/lib/run-settings";
 import { useMicRecorder } from "@/lib/use-mic-recorder";
 import { cn } from "@/lib/utils";
 
@@ -104,6 +111,8 @@ function AssistantMessage({
             </Link>
           </div>
         )}
+
+        <RunStepsToggle runs={message.meta?.runs ?? []} />
 
         {onPlay && (
           <button
@@ -190,6 +199,11 @@ function ChatThread() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(activeId !== null);
   const [pending, setPending] = useState<string | null>(null);
+  // A plan that changes files, shown for the user's go-ahead before it runs.
+  const [preview, setPreview] = useState<{
+    chatId: string;
+    response: PlanPreviewResponse;
+  } | null>(null);
   // /app?ask=... pre-fills the box (used by "Run in chat" on the Skills page).
   const searchParams = useSearchParams();
   const [text, setText] = useState(() => searchParams.get("ask") ?? "");
@@ -204,7 +218,7 @@ function ChatThread() {
   const lastRequest = useRef<{ input: ExecuteInput; label: string } | null>(null);
   const { recording, micUnavailable, start, stop } = useMicRecorder();
 
-  const busy = pending !== null;
+  const busy = pending !== null || preview !== null;
 
   // Load this chat's messages (or, for a new chat, the skills for suggestions).
   useEffect(() => {
@@ -255,6 +269,28 @@ function ChatThread() {
     }
   }, []);
 
+  const applyResponse = useCallback(
+    (response: SendChatResponse) => {
+      touchChat(response.chat);
+      setMessages((current) => [
+        ...current,
+        response.user_message,
+        response.assistant_message,
+      ]);
+      if (response.audio_b64) {
+        setAudio((current) => ({
+          ...current,
+          [response.assistant_message.id]: {
+            b64: response.audio_b64 as string,
+            mime: response.audio_mime,
+          },
+        }));
+        playAudio(response.audio_b64, response.audio_mime);
+      }
+    },
+    [touchChat, playAudio],
+  );
+
   const send = useCallback(
     async (input: ExecuteInput, label: string) => {
       setError(null);
@@ -268,23 +304,14 @@ function ChatThread() {
           chatRef.current = chatId;
           adoptChat(created);
         }
-        const response: SendChatResponse = await sendChatMessage(chatId, input);
-        touchChat(response.chat);
-        setMessages((current) => [
-          ...current,
-          response.user_message,
-          response.assistant_message,
-        ]);
-        if (response.audio_b64) {
-          setAudio((current) => ({
-            ...current,
-            [response.assistant_message.id]: {
-              b64: response.audio_b64 as string,
-              mime: response.audio_mime,
-            },
-          }));
-          playAudio(response.audio_b64, response.audio_mime);
+        const response = await sendChatMessage(chatId, input, {
+          preview: getConfirmChanges(),
+        });
+        if (isPlanPreview(response)) {
+          setPreview({ chatId, response });
+          return;
         }
+        applyResponse(response);
       } catch (err) {
         setError({
           message:
@@ -297,8 +324,36 @@ function ChatThread() {
         setPending(null);
       }
     },
-    [adoptChat, touchChat, playAudio],
+    [adoptChat, applyResponse],
   );
+
+  async function runPreview() {
+    if (!preview) return;
+    const { chatId, response } = preview;
+    setPreview(null);
+    setError(null);
+    setPending(response.command);
+    try {
+      applyResponse(await confirmChatRun(chatId, response.token));
+    } catch (err) {
+      setError({
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : "Something went wrong. Please try again.",
+      });
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function cancelPreview() {
+    if (!preview) return;
+    const { chatId, response } = preview;
+    setPreview(null);
+    setText(response.command); // back in the box so it can be edited
+    void cancelChatRun(chatId, response.token).catch(() => {});
+  }
 
   function retry() {
     const last = lastRequest.current;
@@ -341,7 +396,7 @@ function ChatThread() {
     );
   }
 
-  const isEmpty = !loading && messages.length === 0 && !pending;
+  const isEmpty = !loading && messages.length === 0 && !pending && !preview;
 
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col lg:h-dvh">
@@ -377,6 +432,20 @@ function ChatThread() {
                 }
               />
             ),
+          )}
+
+          {preview && (
+            <>
+              <UserMessage text={preview.response.command} />
+              <div className="flex gap-3">
+                <Avatar />
+                <PlanPreviewCard
+                  plans={preview.response.preview.plans}
+                  onRun={() => void runPreview()}
+                  onCancel={cancelPreview}
+                />
+              </div>
+            </>
           )}
 
           {pending && (

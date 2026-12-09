@@ -10,6 +10,8 @@ class ExecuteRequest(BaseModel):
     audio_b64: str | None = None
     audio_format: str = "webm"
     modality: Literal["text", "voice"] = "text"
+    # Chat only: plan the command and wait for a go-ahead if it changes files.
+    preview: bool = False
 
     @model_validator(mode="after")
     def _need_input(self) -> "ExecuteRequest":
@@ -18,6 +20,10 @@ class ExecuteRequest(BaseModel):
                 "Provide either 'command' or 'audio_b64'."
             )
         return self
+
+
+class ConfirmRequest(BaseModel):
+    token: str
 
 
 class SkillParameter(BaseModel):
