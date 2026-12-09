@@ -105,6 +105,96 @@
   --shadow-card: var(--shadow-sm);
 }
 
+/*
+ * Landing page identity: Siamese. A cream coat with seal-brown points, so warm
+ * paper, dark brown ink and a single cocoa accent. Scoped to .landing so the
+ * app keeps its current look until it is redesigned. Cocoa (--accent) is used
+ * sparingly, for actions and for what CopyCat does in the demo.
+ */
+.landing {
+  --bg: #f4eee6;
+  --sidebar: #ebe3d8;
+  --surface: #fcf9f4;
+  --hover: #e9dfd2;
+  --border: #d8cbbb;
+  --text: #2e2420;
+  --text-2: #5f5049;
+  --text-3: #82746b;
+  --accent: #6b4a3a;
+  --accent-hover: #553a2d;
+  --accent-soft: #e6d8cb;
+  --on-accent: #ffffff;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-landing), ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-theme="dark"] .landing {
+  --bg: #1a1512;
+  --sidebar: #201a17;
+  --surface: #241e1a;
+  --hover: #2d2622;
+  --border: #3b322c;
+  --text: #f0e8e0;
+  --text-2: #bdb0a5;
+  --text-3: #8d8077;
+  --accent: #d3b19e;
+  --accent-hover: #e2c6b5;
+  --accent-soft: #35291f;
+  --on-accent: #22150d;
+}
+
+.landing :is(h1, h2) {
+  font-family: var(--font-landing-display), var(--font-landing), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+  font-stretch: 92%;
+  font-optical-sizing: auto;
+  letter-spacing: -0.035em;
+}
+
+.landing h3 {
+  font-family: inherit;
+  font-weight: 600;
+}
+
+/* Entrance states live in CSS so nothing flashes before GSAP takes over, and
+   only when motion is allowed. LandingMotion reveals these; <noscript> in the
+   page undoes it if scripts never run. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing [data-hero-title],
+  .landing [data-reveal-lines] {
+    visibility: hidden;
+  }
+  .landing [data-hero-fade],
+  .landing [data-row],
+  .landing [data-reveal] {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* GSAP drives scrolling on the landing page; the browser's own smoothing would
+   fight it. */
+html:has(.landing) {
+  scroll-behavior: auto;
+}
+
+/* A file landing in its folder: one short wash that fades out. */
+@keyframes arrive {
+  from {
+    background-color: var(--accent-soft);
+    transform: translateX(-6px);
+  }
+  to {
+    background-color: transparent;
+    transform: none;
+  }
+}
+
+.animate-arrive {
+  animation: arrive 700ms ease-out;
+}
+
 html {
   scroll-behavior: smooth;
 }

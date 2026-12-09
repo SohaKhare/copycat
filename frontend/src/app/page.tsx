@@ -1,25 +1,31 @@
 import { Button } from "@/components/ui/Button";
-import { Orb, Wordmark } from "@/components/ui/Brand";
+import { Wordmark } from "@/components/ui/Brand";
+import { LandingMotion } from "@/components/landing/LandingMotion";
+import { ReplayDemo } from "@/components/landing/ReplayDemo";
 
 /**
- * Landing page (DESIGN.md v2 §9). Flat, left-aligned, no gradients: a headline,
- * a real look at what CopyCat records and replays, three steps, quick start.
+ * Landing page. One idea: a copy has an original. Ink is what you showed,
+ * cocoa is what CopyCat did. The headline is plain; the demo does the talking.
  */
 
 const GITHUB_URL = "https://github.com/SohaKhare/copycat";
 
-const STEPS = [
+const SAFETY = [
   {
-    title: "Show it",
-    body: "Record your screen while you do the task once, or describe it by voice or text. Personal details in recordings are hidden first.",
+    title: "You see the plan first",
+    body: "Before CopyCat moves, renames, copies, zips or deletes anything, it lists each step and waits for you to press Run.",
   },
   {
-    title: "Review the steps",
-    body: "CopyCat writes what it saw as plain steps you can read, edit and accept before anything runs.",
+    title: "Every step is checked",
+    body: "After each file step it looks at the disk to confirm it happened, and stops at the first one that didn't.",
   },
   {
-    title: "Ask for it",
-    body: "Say what you want in chat. It runs on your Mac, Windows PC or in the browser, the same way every time.",
+    title: "Undo the whole run",
+    body: "A run that changed files can be undone from the chat or from Activity. Anything that changed since is left alone, and it tells you why.",
+  },
+  {
+    title: "Deleting means trash",
+    body: "Deleted items go to a trash folder inside your workspace, so you can get them back.",
   },
 ];
 
@@ -27,58 +33,16 @@ const QUICK_START = `git clone ${GITHUB_URL}.git
 cd copycat/backend && uv sync && uv run uvicorn backend.main:app --app-dir src
 cd ../frontend && npm install && npm run dev`;
 
-const RECORDED = [
-  "Open Finder → Downloads",
-  "Filter by kind: PDF",
-  "Read the first page of each file",
-  "Move each into ~/Documents/Study/<subject>",
-];
-
-/** A static sketch of a taught skill and the chat that runs it. */
-function SkillPreview() {
-  return (
-    <div
-      aria-hidden="true"
-      className="overflow-hidden rounded-lg border border-line bg-surface text-left"
-    >
-      <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-        <span className="text-small font-medium text-ink">Sort PDFs by subject</span>
-        <span className="rounded-md bg-hover px-2 py-0.5 font-mono text-caption text-ink-secondary">
-          macOS
-        </span>
-      </div>
-      <ol className="divide-y divide-line">
-        {RECORDED.map((step, index) => (
-          <li key={step} className="flex gap-3 px-4 py-2.5 text-small text-ink">
-            <span className="w-4 shrink-0 font-mono text-caption leading-5 text-ink-muted">
-              {index + 1}
-            </span>
-            {step}
-          </li>
-        ))}
-      </ol>
-      <div className="border-t border-line bg-cream px-4 py-3">
-        <p className="rounded-lg bg-accent-soft px-3 py-2 text-small text-ink">
-          Sort my PDFs by subject
-        </p>
-        <div className="mt-3 flex gap-2.5">
-          <Orb className="mt-0.5 h-5 w-5" />
-          <p className="text-small text-ink">
-            Moved <strong>12 PDFs</strong> into 4 subject folders.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function Home() {
   return (
-    <>
-      <header className="border-b border-line">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 md:px-6">
+    <LandingMotion>
+      <noscript>
+        <style>{`.landing [data-hero-title],.landing [data-reveal-lines]{visibility:visible!important}.landing [data-hero-fade],.landing [data-row],.landing [data-reveal]{opacity:1!important;transform:none!important}`}</style>
+      </noscript>
+      <header>
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 md:px-8">
           <Wordmark />
-          <nav aria-label="Site" className="flex items-center gap-2">
+          <nav aria-label="Site" className="flex items-center gap-1">
             <Button href={GITHUB_URL} external variant="ghost" size="sm">
               GitHub
             </Button>
@@ -89,76 +53,79 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl px-4 md:px-6">
-        <section className="grid items-center gap-12 py-16 md:grid-cols-[1.05fr_1fr] md:py-24">
-          <div>
-            <h1 className="text-[clamp(2.25rem,5.5vw,3.5rem)] font-semibold leading-[1.08] tracking-[-0.025em] text-ink">
-              Show it once.
-              <br />
-              <span className="text-accent">It does the rest.</span>
-            </h1>
-            <p className="mt-5 max-w-md text-body-lg text-ink-secondary">
-              Record a task on your computer one time. CopyCat turns it into
-              steps you can read and edit, then repeats them whenever you ask.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button href="/app" size="lg">
-                Get started
-              </Button>
-              <Button href="#run-it" variant="secondary" size="lg">
-                Run it yourself
-              </Button>
-            </div>
-            <p className="mt-6 text-small text-ink-muted">
-              Open source. Your files stay on your machine.
-            </p>
-          </div>
-          <SkillPreview />
-        </section>
-
-        <section aria-labelledby="how" className="border-t border-line py-16">
-          <h2 id="how" className="text-h2 text-ink">
-            How it works
-          </h2>
-          <ol className="mt-8 grid gap-8 md:grid-cols-3">
-            {STEPS.map((step, index) => (
-              <li key={step.title} className="border-t border-ink pt-4">
-                <span className="font-mono text-caption text-ink-muted">
-                  0{index + 1}
-                </span>
-                <h3 className="mt-2 text-body-lg text-ink">{step.title}</h3>
-                <p className="mt-1 text-base text-ink-secondary">{step.body}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section id="run-it" aria-labelledby="run" className="border-t border-line py-16">
-          <h2 id="run" className="text-h2 text-ink">
-            Run it yourself
-          </h2>
-          <p className="mt-2 max-w-xl text-base text-ink-secondary">
-            CopyCat works with files on your own computer, so you run it
-            yourself. You&apos;ll need a free Supabase project and an API key
-            for any AI provider. The README walks through setup.
+      <main className="mx-auto w-full max-w-6xl px-4 md:px-8">
+        <section className="pt-14 pb-12 md:pt-24 md:pb-16">
+          <h1 data-hero-title className="max-w-[15ch] text-[clamp(2.75rem,8vw,5.75rem)] leading-[0.98] text-ink">
+            Do the chore once. Then just ask for it.
+          </h1>
+          <p data-hero-fade className="mt-6 max-w-xl text-[18px] leading-7 text-ink-secondary">
+            Record your screen, or describe the task by voice or text. CopyCat
+            writes down the steps, lets you edit them, and repeats them on your
+            Mac, your Windows PC or in your browser.
           </p>
-          <pre className="mt-6 overflow-x-auto rounded-lg border border-line bg-surface p-4 font-mono text-small text-ink">
-            {QUICK_START}
-          </pre>
-          <div className="mt-4">
-            <Button href={GITHUB_URL} external variant="secondary" size="sm">
-              Read the README on GitHub
+          <div data-hero-fade className="mt-8 flex flex-wrap gap-3">
+            <Button href="/app" size="lg">
+              Open the app
+            </Button>
+            <Button href="#run-it" variant="secondary" size="lg">
+              Run it yourself
             </Button>
           </div>
+        </section>
+
+        <section aria-label="Demo" className="pb-14 md:pb-16">
+          <ReplayDemo />
+        </section>
+
+        <section
+          aria-labelledby="safe"
+          className="grid gap-10 border-t border-line py-14 md:grid-cols-[1fr_2fr] md:py-20"
+        >
+          <h2 id="safe" data-reveal-lines className="max-w-[12ch] text-[clamp(1.75rem,3.6vw,2.5rem)] leading-[1.05] text-ink">
+            Nothing changes behind your back.
+          </h2>
+          <dl className="divide-y divide-line border-y border-line">
+            {SAFETY.map((item) => (
+              <div key={item.title} data-row className="grid gap-1 py-5 md:grid-cols-[14rem_1fr] md:gap-8">
+                <dt className="text-[17px] font-semibold text-ink">{item.title}</dt>
+                <dd className="max-w-lg text-[16px] leading-6 text-ink-secondary">{item.body}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section
+          id="run-it"
+          aria-labelledby="run"
+          className="grid gap-10 border-t border-line py-14 md:grid-cols-[1fr_2fr] md:py-20"
+        >
+          <div>
+            <h2 id="run" data-reveal-lines className="text-[clamp(1.75rem,3.6vw,2.5rem)] leading-[1.05] text-ink">
+              Run it yourself.
+            </h2>
+            <p data-reveal className="mt-4 max-w-sm text-[16px] leading-6 text-ink-secondary">
+              CopyCat works on files on your own computer, so you run it
+              yourself. You need a free Supabase project and an API key from
+              any supported AI provider.
+            </p>
+            <div data-reveal className="mt-5">
+              <Button href={GITHUB_URL} external variant="secondary" size="sm">
+                Read the README
+              </Button>
+            </div>
+          </div>
+          <pre data-reveal className="self-start overflow-x-auto rounded-xl border border-line bg-surface p-5 font-mono text-small leading-6 text-ink">
+            {QUICK_START}
+          </pre>
         </section>
       </main>
 
       <footer className="border-t border-line">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-small text-ink-secondary md:px-6">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-small text-ink-secondary md:px-8">
           <Wordmark />
-          <p>Open source on GitHub</p>
+          <p>Free and open source</p>
         </div>
       </footer>
-    </>
+    </LandingMotion>
   );
 }

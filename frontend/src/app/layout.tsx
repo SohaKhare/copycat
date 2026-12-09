@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 
 /* IBM Plex: a technical, humanist sans with a matching mono. Fits a product
@@ -16,6 +16,20 @@ const plexMono = IBM_Plex_Mono({
   weight: ["400", "500"],
 });
 
+/* Landing page only (see .landing in globals.css). Bricolage Grotesque has
+   real character at large sizes (optical size + width axes), Instrument Sans
+   keeps body text calm. The app keeps Plex until it is redesigned. */
+const landingDisplay = Bricolage_Grotesque({
+  variable: "--font-landing-display",
+  subsets: ["latin"],
+  axes: ["opsz", "wdth"],
+});
+
+const landingSans = Instrument_Sans({
+  variable: "--font-landing",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
   title: { default: "CopyCat", template: "%s · CopyCat" },
   description:
@@ -29,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${plexSans.variable} ${plexMono.variable} h-full`}
+      className={`${plexSans.variable} ${plexMono.variable} ${landingSans.variable} ${landingDisplay.variable} h-full`}
       suppressHydrationWarning
     >
       <head>
