@@ -88,8 +88,16 @@ For OS skills, you may ONLY use these actions:
 4. rename_folder
 5. move_file
 6. verify_exists
+7. copy_file
+8. rename_file
+9. delete_to_trash
+10. zip_folder
 
 DO NOT invent other action names.
+
+delete_to_trash moves an item into a recoverable trash inside the workspace. It
+never deletes for good, and CopyCat can undo it. Only use it when the user's
+request clearly asks to delete something.
 
 PARAMETER REQUIREMENTS:
 
@@ -118,6 +126,29 @@ move_file:
 {{
     "source_path": "relative file path",
     "destination_folder": "relative destination folder path"
+}}
+
+copy_file:
+{{
+    "source_path": "relative file path",
+    "destination_folder": "relative destination folder path"
+}}
+
+rename_file:
+{{
+    "file_path": "current relative file path",
+    "new_name": "new file name only, no folders"
+}}
+
+delete_to_trash:
+{{
+    "path": "relative path of the file or folder to move to trash"
+}}
+
+zip_folder:
+{{
+    "folder_path": "relative folder path to archive",
+    "archive_name": "optional archive file name"
 }}
 
 verify_exists:

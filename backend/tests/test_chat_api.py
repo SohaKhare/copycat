@@ -306,3 +306,113 @@ def test_memory_can_be_read_and_forgotten(env, main_module):
     assert env.client.delete("/memory", headers=env.a).json() == {"facts": []}
     assert env.client.get("/memory", headers=env.a).json() == {"facts": []}
     assert [f["id"] for f in env.client.get("/memory", headers=env.b).json()["facts"]] == ["g1"]
+
+
+# --- Phase D1: undo and resume-from-failure --------------------------------
+
+
+def _plan(steps, env_name="macos"):
+    from backend.models.execution import ExecutionPlan, ExecutionPlanStep
+
+    return ExecutionPlan(
+        skill_id="s1", skill_name="Sort", environment=env_name, goal="g", parameters=[],
+        steps=[
+            ExecutionPlanStep(step_number=i, action=a, description=a, parameters=p)
+            for i, (a, p) in enumerate(steps, 1)
+        ],
+    )
+
+
+def _record_run(main_module, plan, user_id="ua", command="sort my files"):
+    """Run a plan for real and store it as history, the way the orchestrator does."""
+
+    result = main_module.execute_plan(plan)
+    return main_module.save_execution(
+        command=command, skill_id="s1", skill_name="Sort", environment=plan.environment,
+        success=result.success, execution_plan=plan.model_dump(),
+        execution_result=result.model_dump(), user_id=user_id,
+    )
+
+
+def test_undo_and_resume_need_sign_in(env):
+    assert env.client.post("/execution-history/x/undo").status_code == 401
+    assert env.client.post("/execution-history/x/resume").status_code == 401
+
+
+def test_undo_restores_files_and_is_recorded(env, main_module, workspace):
+    (workspace / "x.txt").write_text("data")
+    record = _record_run(main_module, _plan([
+        ("create_folder", {"folder_path": "Out"}),
+        ("move_file", {"source_path": "x.txt", "destination_folder": "Out"}),
+    ]))
+    assert (workspace / "Out/x.txt").exists()
+
+    response = env.client.post(f"/execution-history/{record['id']}/undo", headers=env.a)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["fully_restored"] is True and len(body["undone"]) == 2
+    assert (workspace / "x.txt").read_text() == "data" and not (workspace / "Out").exists()
+    assert body["execution_history"]["execution_result"]["details"]["undone"]
+
+    again = env.client.post(f"/execution-history/{record['id']}/undo", headers=env.a)
+    assert again.status_code == 409
+
+
+def test_undo_is_scoped_to_the_owner(env, main_module, workspace):
+    (workspace / "x.txt").write_text("data")
+    record = _record_run(main_module, _plan([("rename_file", {"file_path": "x.txt", "new_name": "y.txt"})]))
+    assert env.client.post(f"/execution-history/{record['id']}/undo", headers=env.b).status_code == 404
+    assert (workspace / "y.txt").exists()
+
+
+def test_undo_with_nothing_reversible_is_rejected(env, main_module, workspace):
+    (workspace / "Keep").mkdir()
+    record = _record_run(main_module, _plan([("create_folder", {"folder_path": "Keep"})]))
+    assert env.client.post(f"/execution-history/{record['id']}/undo", headers=env.a).status_code == 400
+
+
+def test_browser_runs_cannot_be_undone_or_resumed(env, main_module):
+    record = main_module.save_execution(
+        command="c", skill_id="s", skill_name="n", environment="browser", success=False,
+        execution_plan={}, execution_result={"details": {"failed_step": 1}}, user_id="ua",
+    )
+    for action in ("undo", "resume"):
+        response = env.client.post(f"/execution-history/{record['id']}/{action}", headers=env.a)
+        assert response.status_code == 400 and "browser" in response.json()["detail"]
+
+
+def test_resume_continues_from_the_failed_step_only(env, main_module, workspace):
+    record = _record_run(main_module, _plan([
+        ("create_folder", {"folder_path": "Out"}),
+        ("move_file", {"source_path": "late.txt", "destination_folder": "Out"}),
+        ("create_folder", {"folder_path": "Out/After"}),
+    ]))
+    assert record["success"] is False
+    assert record["execution_result"]["details"]["failed_step"] == 2
+
+    (workspace / "late.txt").write_text("arrived")  # the thing that was missing
+    (workspace / "Out" / "marker").write_text("step 1 must not be redone")
+
+    response = env.client.post(f"/execution-history/{record['id']}/resume", headers=env.a)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["execution_result"]["success"] is True
+    assert (workspace / "Out/late.txt").read_text() == "arrived"
+    assert (workspace / "Out/After").is_dir()
+    assert (workspace / "Out/marker").exists()  # untouched (step 1 skipped: see plan steps below)
+
+    saved = body["execution_history"]
+    assert "resumed from step 2" in saved["command"]
+    assert [s["step_number"] for s in saved["execution_plan"]["steps"]] == [2, 3]
+
+
+def test_resume_rejects_a_run_that_succeeded_or_was_undone(env, main_module, workspace):
+    ok = _record_run(main_module, _plan([("create_folder", {"folder_path": "A"})]))
+    assert env.client.post(f"/execution-history/{ok['id']}/resume", headers=env.a).status_code == 400
+
+    failed = _record_run(main_module, _plan([
+        ("create_folder", {"folder_path": "B"}),
+        ("find_file", {"file_path": "nope.txt"}),
+    ]))
+    assert env.client.post(f"/execution-history/{failed['id']}/undo", headers=env.a).status_code == 200
+    assert env.client.post(f"/execution-history/{failed['id']}/resume", headers=env.a).status_code == 409

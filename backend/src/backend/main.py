@@ -53,7 +53,12 @@ from backend.storage import profile as profile_store
 from backend.storage.execution_history import (
     get_execution,
     get_execution_history,
+    save_execution,
+    update_execution_result,
 )
+from backend.executors import fileops
+from backend.executors.router import execute_plan
+from backend.models.execution import ExecutionPlan
 from backend.executors.browser import prewarm_browser_session
 from backend.env_config import get_cors_allowed_origins
 from backend.ai.llm import LLMUnavailableError
@@ -859,6 +864,84 @@ def get_execution_history_item(
         )
 
     return execution
+
+
+def _file_run_or_error(execution_id: str, user: User) -> dict:
+    """A user's own execution record, which must be a file run (not browser)."""
+
+    execution = get_execution(execution_id, user_id=user.id)
+    if execution is None:
+        raise HTTPException(status_code=404, detail="Execution record not found.")
+    if (execution.get("environment") or "").lower() == "browser":
+        raise HTTPException(
+            status_code=400,
+            detail="Undo and resume are only available for file runs, not browser runs.",
+        )
+    return execution
+
+
+@app.post("/execution-history/{execution_id}/undo")
+def undo_execution(
+    execution_id: str,
+    user: User = Depends(current_user),
+):
+    """Reverse a file run: newest step first, skipping anything that has changed."""
+
+    execution = _file_run_or_error(execution_id, user)
+    result = dict(execution.get("execution_result") or {})
+    details = dict(result.get("details") or {})
+
+    if details.get("undone") is not None:
+        raise HTTPException(status_code=409, detail="This run has already been undone.")
+
+    outcomes = fileops.undo_steps(details.get("steps") or [])
+    if not outcomes:
+        raise HTTPException(status_code=400, detail="Nothing in this run can be undone.")
+
+    details["undone"] = outcomes
+    result["details"] = details
+    updated = update_execution_result(execution_id, result, user_id=user.id)
+
+    return {
+        "undone": outcomes,
+        "fully_restored": all(o["ok"] for o in outcomes),
+        "execution_history": updated,
+    }
+
+
+@app.post("/execution-history/{execution_id}/resume")
+def resume_execution(
+    execution_id: str,
+    user: User = Depends(current_user),
+):
+    """Re-run a failed file run from the step that failed, keeping earlier work."""
+
+    execution = _file_run_or_error(execution_id, user)
+    details = (execution.get("execution_result") or {}).get("details") or {}
+    failed_step = details.get("failed_step")
+
+    if execution.get("success") or failed_step is None:
+        raise HTTPException(status_code=400, detail="This run did not fail part-way.")
+    if details.get("undone") is not None:
+        raise HTTPException(status_code=409, detail="This run was undone, so it cannot be resumed.")
+
+    plan = ExecutionPlan(**execution["execution_plan"])
+    plan = plan.model_copy(
+        update={"steps": [s for s in plan.steps if s.step_number >= failed_step]}
+    )
+
+    result = execute_plan(plan)
+    saved = save_execution(
+        command=f"{execution['command']} (resumed from step {failed_step})",
+        skill_id=execution["skill_id"],
+        skill_name=execution["skill_name"],
+        environment=execution["environment"],
+        success=result.success,
+        execution_plan=plan.model_dump(),
+        execution_result=result.model_dump(),
+        user_id=user.id,
+    )
+    return {"execution_result": result, "execution_history": saved}
 
 
 class CreateChatRequest(BaseModel):

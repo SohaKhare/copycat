@@ -88,3 +88,22 @@ def get_execution(
         return None
 
     return response.data[0]
+
+
+def update_execution_result(
+    execution_id: str,
+    execution_result: dict,
+    *,
+    user_id: str | None,
+):
+    """
+    Replace the stored result of one execution (used to record an undo).
+    """
+
+    response = (
+        _scoped(supabase.table("execution_history").update({"execution_result": execution_result}), user_id)
+        .eq("id", execution_id)
+        .execute()
+    )
+
+    return response.data[0] if response.data else None

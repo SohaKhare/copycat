@@ -1,6 +1,7 @@
 from pathlib import Path
 import shutil
 
+from backend.executors.fileops import NEW_VERBS, run_file_plan, run_new_verb
 from backend.workspace import get_workspace
 from backend.models.execution import (
     ExecutionPlan,
@@ -38,56 +39,15 @@ def execute_windows_plan(
     """
     Execute a Windows execution plan.
 
-    All operations are restricted to the
-    CopyCat workspace.
+    All operations are restricted to the CopyCat workspace. Each step is verified
+    after it runs and records how to undo it (see executors/fileops.py).
     """
 
-    step_results = []
-
-    try:
-        for step in plan.steps:
-
-            result = execute_step(
-                action=step.action,
-                parameters=step.parameters,
-            )
-
-            step_results.append(
-                {
-                    "step_number": step.step_number,
-                    "action": step.action,
-                    "success": True,
-                    "result": result,
-                }
-            )
-
-        return ExecutionResult(
-            success=True,
-            message=(
-                "Windows execution completed "
-                "successfully."
-            ),
-            skill_id=plan.skill_id,
-            details={
-                "workspace": str(get_workspace()),
-                "steps": step_results,
-            },
-        )
-
-    except Exception as error:
-
-        return ExecutionResult(
-            success=False,
-            message=(
-                f"Windows execution failed: "
-                f"{str(error)}"
-            ),
-            skill_id=plan.skill_id,
-            details={
-                "workspace": str(get_workspace()),
-                "completed_steps": step_results,
-            },
-        )
+    return run_file_plan(
+        plan,
+        label="Windows",
+        execute_step=execute_step,
+    )
 
 
 def execute_step(
@@ -128,6 +88,9 @@ def execute_step(
         return verify_exists(
             parameters
         )
+
+    if action in NEW_VERBS:
+        return run_new_verb(action, parameters, get_safe_path)
 
     raise ValueError(
         f"Unsupported Windows action: {action}"
