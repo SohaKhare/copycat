@@ -73,6 +73,7 @@ executors/router.py      plan.environment → windows | macos | browser (OS must
 workspace.py             user-chosen workspace folder (saved setting → COPYCAT_WORKSPACE → ~/CopyCatWorkspace)
 executors/windows.py     sandboxed file ops (find/create/rename folder, find/move/copy/rename file, zip, delete-to-trash, verify_exists)
 ai/plan_preview.py       which steps change files; read-only preflight warnings (missing source, outside workspace)
+voice/confirmation.py    spoken go-ahead for voice commands that change files
 pending_runs.py          previewed plans waiting for Run (in memory, single-use, expiring)
 evals/                   fixed task suite (20 tasks: real work, undo-restores-start, refused-and-unchanged safety tasks)
 executors/fileops.py     shared by macOS/Windows: new verbs, per-step verification, undo journal, stop-at-first-failure runner
@@ -122,7 +123,7 @@ Sign-in is a Supabase Auth **magic link**, done by the frontend. It sends the se
 | `GET/POST /settings/providers`, `POST /settings/providers/{id}/primary`, `DELETE /settings/providers/{id}` | Manage BYOK providers. POST body `{kind, model, api_key, base_url}`; the key is tested first (`verify: false` skips). Keys are never returned. |
 | `GET /settings/workspace`, `PUT /settings/workspace` | Read / change the folder file skills may touch. Body `{path}` (absolute). Rejects roots, the home directory itself and files; creates the folder. Saved to `backend/.copycat/settings.json`. |
 | `GET /test-gemini` | Smoke test. |
-| `POST /voice/start`, `/voice/stop` | Start/stop the experimental local Gemini Live session. |
+| `POST /voice/start`, `/voice/stop` | Start/stop the experimental local Gemini Live session. A spoken command that changes files is planned, read aloud with its warnings, and runs only after a clear spoken yes (checked against the transcript, not just the model's say-so); no or silence cancels. |
 
 ## Chat context and memory
 

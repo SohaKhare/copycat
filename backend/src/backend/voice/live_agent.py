@@ -1,8 +1,8 @@
 """
 Voice-to-voice front end for CopyCat: mic -> Gemini Live -> detects an
 actionable request -> runs it through the real skill pipeline
-(voice.command_bridge.run_command, the same one POST /execute uses) ->
-speaks the result back.
+(voice.command_bridge, the same pipeline POST /execute uses) -> reads out
+any plan that changes files and waits for a spoken yes -> speaks the result back.
 
 Run with: uv run python -m backend.voice
 """
@@ -15,7 +15,8 @@ from google.genai import types
 
 from backend.ai.gemini_client import create_gemini_client
 from backend.env_config import ensure_env_loaded
-from backend.voice.command_bridge import run_command
+from backend.voice.command_bridge import PreviewOutcome, preview_command, run_planned
+from backend.voice.confirmation import VoiceConfirmation
 
 ensure_env_loaded()
 
@@ -54,6 +55,27 @@ RUN_COMMAND_TOOL = {
     "behavior": "NON_BLOCKING",
 }
 
+CONFIRM_TOOL = {
+    "name": "confirm_pending_run",
+    "description": (
+        "Answers the go-ahead question after run_command said it is "
+        "awaiting_confirmation. Call it ONLY after the user has actually "
+        "answered out loud: approve=true if they said yes, approve=false if "
+        "they said no or want to cancel. Never call it on your own."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "approve": {
+                "type": "boolean",
+                "description": "True if the user said yes, false if they said no.",
+            }
+        },
+        "required": ["approve"],
+    },
+    "behavior": "NON_BLOCKING",
+}
+
 CONFIG = types.LiveConnectConfig(
     response_modalities=["AUDIO"],
     input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -64,9 +86,14 @@ CONFIG = types.LiveConnectConfig(
         "actionable, call run_command with their request, briefly "
         "acknowledge you're on it, and keep talking naturally while it "
         "runs. When the result comes back, report it out loud in a short, "
-        "natural sentence. Keep all replies short and conversational."
+        "natural sentence. Keep all replies short and conversational. "
+        "If run_command comes back awaiting_confirmation, read the plan to "
+        "the user exactly as given, ask whether to go ahead, then wait for "
+        "their spoken answer. Only after they answer, call "
+        "confirm_pending_run. If it says it has not heard a clear yes, ask "
+        "the user again; never insist and never approve for them."
     ),
-    tools=[{"function_declarations": [RUN_COMMAND_TOOL]}],
+    tools=[{"function_declarations": [RUN_COMMAND_TOOL, CONFIRM_TOOL]}],
 )
 
 
@@ -79,6 +106,8 @@ class VoiceSession:
         self.session = None
         self.audio_stream = None
         self.model_speaking = False
+        # File changes are read out and wait for a spoken yes (voice/confirmation.py).
+        self.confirmation = VoiceConfirmation(user_id, run_planned)
 
     async def listen_mic(self):
         mic_info = pya.get_default_input_device_info()
@@ -108,27 +137,42 @@ class VoiceSession:
 
     async def handle_tool_call(self, tool_call):
         for fc in tool_call.function_calls:
-            if fc.name != "run_command":
+            args = dict(fc.args or {})
+
+            if fc.name == "run_command":
+                command = args.get("command", "")
+                print(f"\n[planning command] {command}")
+
+                # preview_command is sync and the browser executor spins up its
+                # own event loop internally - can't call it directly inside this
+                # already-running loop, so hand it off to a thread.
+                outcome = await asyncio.to_thread(
+                    preview_command, command, "voice", user_id=self.user_id
+                )
+
+                if isinstance(outcome, PreviewOutcome):
+                    spoken = self.confirmation.propose(command, outcome)
+                    print(f"[awaiting yes/no] {spoken}\n")
+                    response = {"result": spoken, "awaiting_confirmation": True}
+                else:
+                    print(f"[command done] {outcome.reply.speakable}\n")
+                    response = {"result": outcome.reply.speakable}
+
+            elif fc.name == "confirm_pending_run":
+                approve = bool(args.get("approve"))
+                spoken = await asyncio.to_thread(self.confirmation.resolve, approve)
+                print(f"[confirm approve={approve}] {spoken}\n")
+                response = {"result": spoken}
+
+            else:
                 continue
-
-            command = dict(fc.args).get("command", "")
-            print(f"\n[running command] {command}")
-
-            # run_command is sync and the browser executor spins up its own
-            # event loop internally - can't call it directly inside this
-            # already-running loop, so hand it off to a thread.
-            result = await asyncio.to_thread(
-                run_command, command, "voice", user_id=self.user_id
-            )
-
-            print(f"[command done] {result.reply.speakable}\n")
 
             await self.session.send_tool_response(
                 function_responses=[
                     types.FunctionResponse(
                         id=fc.id,
                         name=fc.name,
-                        response={"result": result.reply.speakable},
+                        response=response,
                         scheduling="WHEN_IDLE",
                     )
                 ]
@@ -145,6 +189,7 @@ class VoiceSession:
                 if sc is not None:
                     if sc.input_transcription and sc.input_transcription.text:
                         print(f"You said:    {sc.input_transcription.text}")
+                        self.confirmation.hear(sc.input_transcription.text)
                     if sc.output_transcription and sc.output_transcription.text:
                         print(f"CopyCat said: {sc.output_transcription.text}")
 
