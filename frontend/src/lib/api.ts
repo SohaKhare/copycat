@@ -370,6 +370,69 @@ export function getExecutionHistory(): Promise<ExecutionHistoryRecord[]> {
   return requestJson<ExecutionHistoryRecord[]>("/execution-history");
 }
 
+/** One step of a file run, as recorded in execution_result.details.steps. */
+export type RunStep = {
+  step_number: number;
+  action: string;
+  description?: string;
+  success: boolean;
+  /** True when CopyCat checked the result on disk after the step. */
+  verified?: boolean;
+  error?: string;
+  undo?: unknown;
+};
+
+export type UndoOutcome = {
+  ok: boolean;
+  reason?: string;
+  step_number?: number;
+  action?: string;
+};
+
+/** What a history row says about steps, failure and undo (file runs only). */
+export type RunDetails = {
+  steps: RunStep[];
+  failedStep: number | null;
+  undoable: boolean;
+  undone: UndoOutcome[] | null;
+};
+
+export function runDetails(item: ExecutionHistoryRecord): RunDetails {
+  const result = item.execution_result as { details?: Record<string, unknown> } | null;
+  const details = result?.details ?? {};
+  return {
+    steps: Array.isArray(details.steps) ? (details.steps as RunStep[]) : [],
+    failedStep: typeof details.failed_step === "number" ? details.failed_step : null,
+    undoable: details.undoable === true,
+    undone: Array.isArray(details.undone) ? (details.undone as UndoOutcome[]) : null,
+  };
+}
+
+export type UndoResponse = {
+  undone: UndoOutcome[];
+  fully_restored: boolean;
+  execution_history: ExecutionHistoryRecord | null;
+};
+
+export type ResumeResponse = {
+  execution_result: ExecutionResult;
+  execution_history: ExecutionHistoryRecord;
+};
+
+/** Reverse a file run, newest step first. */
+export function undoExecution(executionId: string): Promise<UndoResponse> {
+  return requestJson<UndoResponse>(`/execution-history/${executionId}/undo`, {
+    method: "POST",
+  });
+}
+
+/** Re-run a failed file run from the step that failed. */
+export function resumeExecution(executionId: string): Promise<ResumeResponse> {
+  return requestJson<ResumeResponse>(`/execution-history/${executionId}/resume`, {
+    method: "POST",
+  });
+}
+
 /**
  * Upload a demonstration video with real progress reporting.
  *

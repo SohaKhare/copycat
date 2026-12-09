@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { PageContainer, PageHeader } from "@/components/app/PageHeader";
+import { RunSteps } from "@/components/activity/RunSteps";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -169,6 +170,7 @@ export default function ActivityPage() {
                         <Markdown className="text-small text-ink-secondary">
                           {resultMessage(item)}
                         </Markdown>
+                        <RunSteps item={item} onChanged={() => setReload((n) => n + 1)} />
                       </div>
                     )}
                   </li>
