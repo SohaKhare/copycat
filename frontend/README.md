@@ -21,7 +21,7 @@ npm run build && npm run lint
 | `/app` | Chat (home): text/voice composer → `POST /chats/{id}/message`; recent chats live in the sidebar. Supports `?ask=` prefill. |
 | `/app/teach` | "New skill": teach by video upload (progress, privacy toggle) or by voice/text description (`TeachUpload`, `TeachVoice`); `TeachSuccess` reviews candidate skills and offers "try saying this". |
 | `/app/skills` | List, accept, reject, edit, expand details of skills. |
-| `/app/activity` | Execution history with expandable details. |
+| `/app/activity` | Execution history; expand a file run to see each step (done, failed, checked), **Undo this run** and **Resume from step N** (`components/activity/RunSteps.tsx`). |
 | `/app/settings` | Side sections: Appearance (light/dark/system), AI providers (bring your own key), workspace folder (PUT /settings/workspace) and "Hide personal details in recordings" toggle (stored in `localStorage`, default on; sent as `privacy_filter` on upload). |
 
 ## Code map

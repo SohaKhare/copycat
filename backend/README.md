@@ -70,7 +70,8 @@ video/processor.py       OpenCV: one frame per second
 video/privacy.py         RapidOCR + regex detection, black-box redaction written to frames/<id>/redacted/
 executors/router.py      plan.environment → windows | macos | browser (OS must match for non-browser)
 workspace.py             user-chosen workspace folder (saved setting → COPYCAT_WORKSPACE → ~/CopyCatWorkspace)
-executors/windows.py     sandboxed file ops (find/create/rename folder, find/move file, verify_exists)
+executors/windows.py     sandboxed file ops (find/create/rename folder, find/move/copy/rename file, zip, delete-to-trash, verify_exists)
+executors/fileops.py     shared by macOS/Windows: new verbs, per-step verification, undo journal, stop-at-first-failure runner
 executors/macos.py       same verbs
 executors/browser*.py    Google ADK LlmAgent + Playwright MCP toolset; browser_permission.py blocks
                          risky clicks (delete/pay/send/checkout…); stealth_init.js, clipboard_tool.py
@@ -109,7 +110,9 @@ Sign-in is a Supabase Auth **magic link**, done by the frontend. It sends the se
 | `POST /chats/{id}/message` | Same body as `/execute`. Runs the command with chat context (facts + summary + recent messages), saves the user and assistant messages, titles the chat from its first message, and schedules compaction in the background. Nothing is saved if the run fails. Returns the `/execute` payload plus `chat`, `user_message`, `assistant_message`. |
 | `GET /memory`, `DELETE /memory/{fact_id}`, `DELETE /memory` | What CopyCat remembers about you; forget one fact or everything. |
 | `POST /execute` | Body `{command}` or `{audio_b64, audio_format, modality: "text"\|"voice"}`. Resolve → plan → execute → log. Returns `resolved_skills`, `skill_runs`, `execution_plan/result/history`, `reply`, `text`, `speakable`, `modality`, `audio_b64`/`audio_mime` (voice only), `stopped_at_order`. |
-| `GET /execution-history`, `GET /execution-history/{id}` | Run records. |
+| `GET /execution-history`, `GET /execution-history/{id}` | Run records (file runs include per-step results). |
+| `POST /execution-history/{id}/undo` | Reverse a file run, newest step first. Skips anything that changed since and says why. |
+| `POST /execution-history/{id}/resume` | Re-run a failed file run from the failed step, as a new record. |
 | `GET/POST /settings/providers`, `POST /settings/providers/{id}/primary`, `DELETE /settings/providers/{id}` | Manage BYOK providers. POST body `{kind, model, api_key, base_url}`; the key is tested first (`verify: false` skips). Keys are never returned. |
 | `GET /settings/workspace`, `PUT /settings/workspace` | Read / change the folder file skills may touch. Body `{path}` (absolute). Rejects roots, the home directory itself and files; creates the folder. Saved to `backend/.copycat/settings.json`. |
 | `GET /test-gemini` | Smoke test. |
