@@ -17,6 +17,7 @@ from backend.ai.gemini_client import create_gemini_client
 from backend.env_config import ensure_env_loaded
 from backend.voice.command_bridge import PreviewOutcome, preview_command, run_planned
 from backend.voice.confirmation import VoiceConfirmation
+from backend.voice.turn_guard import Decision, TurnGuard
 
 ensure_env_loaded()
 
@@ -50,6 +51,10 @@ def release_pya() -> None:
         _pya.terminate()
         _pya = None
 
+# Both tools are blocking on purpose. As NON_BLOCKING calls the model kept talking
+# while the tool ran and sometimes announced "I've created the folder" before
+# anything had happened. Blocking makes it wait for the real result. The cost is
+# that it stays quiet while a long browser skill runs.
 RUN_COMMAND_TOOL = {
     "name": "run_command",
     "description": (
@@ -72,7 +77,6 @@ RUN_COMMAND_TOOL = {
         },
         "required": ["command"],
     },
-    "behavior": "NON_BLOCKING",
 }
 
 CONFIRM_TOOL = {
@@ -93,7 +97,6 @@ CONFIRM_TOOL = {
         },
         "required": ["approve"],
     },
-    "behavior": "NON_BLOCKING",
 }
 
 CONFIG = types.LiveConnectConfig(
@@ -111,7 +114,22 @@ CONFIG = types.LiveConnectConfig(
         "the user exactly as given, ask whether to go ahead, then wait for "
         "their spoken answer. Only after they answer, call "
         "confirm_pending_run. If it says it has not heard a clear yes, ask "
-        "the user again; never insist and never approve for them."
+        "the user again; never insist and never approve for them. "
+        "Rules you must always follow: "
+        "(1) Every time the user asks for something to be done, call "
+        "run_command again with that request, even if you ran or cancelled "
+        "the very same request earlier in this conversation. Never skip the "
+        "call because it was done, tried or cancelled before. "
+        "(2) Never say you are running, creating, moving, trying again or "
+        "have finished anything unless a tool call in this turn did it and "
+        "its result says so. If you did not call a tool for the user's "
+        "latest request, call it now instead of talking about it. "
+        "(3) When the user answers yes or no to a plan you read out, call "
+        "confirm_pending_run straight away. "
+        "(4) If you did not clearly hear the user, ask them to repeat it "
+        "instead of guessing. "
+        "(5) Do not answer for the user or thank them if they did not "
+        "speak."
     ),
     tools=[{"function_declarations": [RUN_COMMAND_TOOL, CONFIRM_TOOL]}],
 )
@@ -128,6 +146,39 @@ class VoiceSession:
         self.model_speaking = False
         # File changes are read out and wait for a spoken yes (voice/confirmation.py).
         self.confirmation = VoiceConfirmation(user_id, run_planned)
+        # Catches turns where the model talks instead of calling a tool (turn_guard.py).
+        self.guard = TurnGuard(self.confirmation)
+        self._model_words: list[str] = []
+
+    def heard(self, text: str) -> None:
+        """Feed one chunk of the user's speech to everything that listens."""
+
+        self.confirmation.hear(text)
+        self.guard.heard(text)
+
+    async def _tell_model(self, text: str) -> None:
+        await self.session.send_realtime_input(text=text)
+
+    async def _correct_turn(self, decision: Decision) -> None:
+        """The model's turn ended without acting on what the user said."""
+
+        if decision.kind == "nudge":
+            print(f"[guard] no tool call for: {decision.utterance!r}; asking again\n")
+            await self._tell_model(
+                "You said you were doing that, but you did not call a tool. The "
+                f"user asked: \"{decision.utterance}\". Call run_command now with "
+                "their request."
+            )
+            return
+
+        approve = decision.kind == "approve"
+        spoken = await asyncio.to_thread(self.confirmation.resolve, approve)
+        self.guard.tool_called()
+        print(f"[guard confirm approve={approve}] {spoken}\n")
+        await self._tell_model(
+            "The user answered the plan out loud and it has been handled. "
+            f"Tell them this in one short sentence: {spoken}"
+        )
 
     async def listen_mic(self):
         mic_info = get_pya().get_default_input_device_info()
@@ -158,6 +209,7 @@ class VoiceSession:
     async def handle_tool_call(self, tool_call):
         for fc in tool_call.function_calls:
             args = dict(fc.args or {})
+            self.guard.tool_called()
 
             if fc.name == "run_command":
                 command = args.get("command", "")
@@ -173,7 +225,14 @@ class VoiceSession:
                 if isinstance(outcome, PreviewOutcome):
                     spoken = self.confirmation.propose(command, outcome)
                     print(f"[awaiting yes/no] {spoken}\n")
-                    response = {"result": spoken, "awaiting_confirmation": True}
+                    response = {
+                        "result": spoken,
+                        "awaiting_confirmation": True,
+                        "note": (
+                            "Nothing has run yet. Read the plan, ask the user, "
+                            "then call confirm_pending_run with their answer."
+                        ),
+                    }
                 else:
                     print(f"[command done] {outcome.reply.speakable}\n")
                     response = {"result": outcome.reply.speakable}
@@ -182,7 +241,13 @@ class VoiceSession:
                 approve = bool(args.get("approve"))
                 spoken = await asyncio.to_thread(self.confirmation.resolve, approve)
                 print(f"[confirm approve={approve}] {spoken}\n")
-                response = {"result": spoken}
+                response = {
+                    "result": spoken,
+                    "note": (
+                        "That request is finished and nothing is waiting. If "
+                        "the user asks for it again, call run_command again."
+                    ),
+                }
 
             else:
                 continue
@@ -209,11 +274,21 @@ class VoiceSession:
                 if sc is not None:
                     if sc.input_transcription and sc.input_transcription.text:
                         print(f"You said:    {sc.input_transcription.text}")
-                        self.confirmation.hear(sc.input_transcription.text)
+                        self.heard(sc.input_transcription.text)
                     if sc.output_transcription and sc.output_transcription.text:
                         print(f"CopyCat said: {sc.output_transcription.text}")
+                        self._model_words.append(sc.output_transcription.text)
+                    if sc.turn_complete:
+                        said, self._model_words = "".join(self._model_words), []
+                        decision = self.guard.decide(said)
+                        if decision is not None:
+                            asyncio.create_task(self._correct_turn(decision))
 
                 if response.tool_call is not None:
+                    # Recorded now, not inside the task: the turn can end before
+                    # the task starts, and the guard must not mistake that for
+                    # a turn with no tool call.
+                    self.guard.tool_called()
                     asyncio.create_task(self.handle_tool_call(response.tool_call))
 
             while not self.audio_in_queue.empty():

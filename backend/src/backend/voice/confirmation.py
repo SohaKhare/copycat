@@ -41,6 +41,12 @@ def is_clear_yes(text: str) -> bool:
     return _has(_YES, cleaned) and not _has(_NO, cleaned)
 
 
+def has_no_word(text: str) -> bool:
+    """True if the user said anything negative. Used to cancel, never to run."""
+
+    return _has(_NO, re.sub(r"[^\w\s']", " ", text.lower()))
+
+
 def spoken_plan(plans: list[dict]) -> str:
     """A short spoken description of described plans (see plan_preview.describe)."""
 

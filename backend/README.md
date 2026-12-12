@@ -74,6 +74,7 @@ workspace.py             user-chosen workspace folder (saved setting → COPYCAT
 executors/windows.py     sandboxed file ops (find/create/rename folder, find/move/copy/rename file, zip, delete-to-trash, verify_exists)
 ai/plan_preview.py       which steps change files; read-only preflight warnings (missing source, outside workspace)
 voice/confirmation.py    spoken go-ahead for voice commands that change files
+voice/turn_guard.py      catches turns where the live model talks instead of calling a tool
 pending_runs.py          previewed plans waiting for Run (in memory, single-use, expiring)
 evals/                   fixed task suite (20 tasks: real work, undo-restores-start, refused-and-unchanged safety tasks)
 executors/fileops.py     shared by macOS/Windows: new verbs, per-step verification, undo journal, stop-at-first-failure runner
