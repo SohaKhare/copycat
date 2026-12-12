@@ -12,7 +12,7 @@ export function Wordmark({
     <Link
       href={href}
       aria-label="CopyCat home"
-      className={`text-[17px] font-semibold tracking-[-0.02em] text-ink ${className}`}
+      className={`font-heading text-[20px] font-bold tracking-[-0.035em] text-ink ${className}`}
     >
       CopyCat
     </Link>

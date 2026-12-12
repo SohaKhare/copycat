@@ -9,41 +9,42 @@
  * move to the new palette without renaming every class.
  */
 
+/* Siamese: cream coat, seal-brown points. Warm paper, dark brown ink, one cocoa accent. */
 :root {
   color-scheme: light;
-  --bg: #fcf8f2;
-  --sidebar: #f7f1e8;
-  --surface: #ffffff;
-  --hover: #f1e9dd;
-  --border: #e9dfd0;
-  --text: #2b2926;
-  --text-2: #6b665f;
-  --text-3: #9a948b;
-  --accent: #c94a17;
-  --accent-hover: #a63a10;
-  --accent-soft: #fde9db;
+  --bg: #f4eee6;
+  --sidebar: #ebe3d8;
+  --surface: #fcf9f4;
+  --hover: #e9dfd2;
+  --border: #d8cbbb;
+  --text: #2e2420;
+  --text-2: #5f5049;
+  --text-3: #82746b;
+  --accent: #6b4a3a;
+  --accent-hover: #553a2d;
+  --accent-soft: #e6d8cb;
   --on-accent: #ffffff;
   --success: #2e7d5b;
-  --warning: #b26a00;
-  --danger: #c23b32;
-  --shadow-sm: 0 1px 2px rgb(43 41 38 / 6%);
-  --shadow-pop: 0 8px 24px rgb(43 41 38 / 12%);
+  --warning: #9a5b00;
+  --danger: #b23a31;
+  --shadow-sm: 0 1px 2px rgb(46 36 32 / 6%);
+  --shadow-pop: 0 8px 24px rgb(46 36 32 / 12%);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #191817;
-  --sidebar: #1f1e1c;
-  --surface: #232220;
-  --hover: #2c2b28;
-  --border: #34322f;
-  --text: #eceae6;
-  --text-2: #a8a29a;
-  --text-3: #7c766e;
-  --accent: #ff8d57;
-  --accent-hover: #ffa77d;
-  --accent-soft: #3a2418;
-  --on-accent: #1c1008;
+  --bg: #1a1512;
+  --sidebar: #201a17;
+  --surface: #241e1a;
+  --hover: #2d2622;
+  --border: #3b322c;
+  --text: #f0e8e0;
+  --text-2: #bdb0a5;
+  --text-3: #8d8077;
+  --accent: #d3b19e;
+  --accent-hover: #e2c6b5;
+  --accent-soft: #35291f;
+  --on-accent: #22150d;
   --success: #5dbb92;
   --warning: #e0a340;
   --danger: #f0746b;
@@ -69,13 +70,14 @@
   --color-error: var(--danger);
   --color-info: var(--accent);
 
-  /* One typeface (Inter); mono only for paths, code and ids. */
-    --font-heading: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  /* Bricolage Grotesque for headlines, Instrument Sans for everything else;
+     mono (IBM Plex Mono) only for paths, code and ids. */
+  --font-heading: var(--font-landing-display), var(--font-landing), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-landing), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
 
-  /* Type scale: 14px is the app default. */
-  --text-base: 0.875rem;
+  /* Type scale: 15px is the app default. */
+  --text-base: 0.9375rem; /* 15px */
   --text-base--line-height: 1.5rem;
   --text-small: 0.8125rem; /* 13px */
   --text-small--line-height: 1.25rem;
@@ -105,56 +107,11 @@
   --shadow-card: var(--shadow-sm);
 }
 
-/*
- * Landing page identity: Siamese. A cream coat with seal-brown points, so warm
- * paper, dark brown ink and a single cocoa accent. Scoped to .landing so the
- * app keeps its current look until it is redesigned. Cocoa (--accent) is used
- * sparingly, for actions and for what CopyCat does in the demo.
- */
-.landing {
-  --bg: #f4eee6;
-  --sidebar: #ebe3d8;
-  --surface: #fcf9f4;
-  --hover: #e9dfd2;
-  --border: #d8cbbb;
-  --text: #2e2420;
-  --text-2: #5f5049;
-  --text-3: #82746b;
-  --accent: #6b4a3a;
-  --accent-hover: #553a2d;
-  --accent-soft: #e6d8cb;
-  --on-accent: #ffffff;
-  background-color: var(--bg);
-  color: var(--text);
-  font-family: var(--font-landing), ui-sans-serif, system-ui, sans-serif;
-}
-
-[data-theme="dark"] .landing {
-  --bg: #1a1512;
-  --sidebar: #201a17;
-  --surface: #241e1a;
-  --hover: #2d2622;
-  --border: #3b322c;
-  --text: #f0e8e0;
-  --text-2: #bdb0a5;
-  --text-3: #8d8077;
-  --accent: #d3b19e;
-  --accent-hover: #e2c6b5;
-  --accent-soft: #35291f;
-  --on-accent: #22150d;
-}
-
-.landing :is(h1, h2) {
-  font-family: var(--font-landing-display), var(--font-landing), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 700;
+h1,
+h2 {
   font-stretch: 92%;
   font-optical-sizing: auto;
-  letter-spacing: -0.035em;
-}
-
-.landing h3 {
-  font-family: inherit;
-  font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
 /* Entrance states live in CSS so nothing flashes before GSAP takes over, and
@@ -177,6 +134,22 @@
    fight it. */
 html:has(.landing) {
   scroll-behavior: auto;
+}
+
+/* A new chat message settling in. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-rise {
+  animation: rise 260ms ease-out both;
 }
 
 /* A file landing in its folder: one short wash that fades out. */
@@ -209,8 +182,8 @@ a {
 body {
   background-color: var(--bg);
   color: var(--text);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 15px;
+  line-height: 24px;
 }
 
 h1,
@@ -221,6 +194,19 @@ h5,
 h6 {
   font-family: var(--font-heading);
   font-weight: 600;
+}
+
+h1,
+h2 {
+  font-weight: 700;
+}
+
+/* Small headings (card and column titles) read better in the body face. */
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-sans);
 }
 
 

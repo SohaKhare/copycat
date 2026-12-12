@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import { useChats } from "@/components/app/ChatsProvider";
 import {
   IconActivity,
@@ -39,6 +39,17 @@ function isActive(pathname: string, item: NavItem): boolean {
   return [item.href, ...(item.also ?? [])].some((p) => pathname.startsWith(p));
 }
 
+const DAY = 86_400_000;
+
+/** Today / Yesterday / Earlier, by when the chat was last used. */
+function dayGroup(updatedAt: string, now: number): "Today" | "Yesterday" | "Earlier" {
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
+  const time = new Date(updatedAt).getTime();
+  if (time >= startOfToday) return "Today";
+  if (time >= startOfToday - DAY) return "Yesterday";
+  return "Earlier";
+}
+
 export function SidebarNav({
   onNavigate,
   className,
@@ -50,6 +61,8 @@ export function SidebarNav({
   const pathname = usePathname();
   const router = useRouter();
   const { chats, activeId, openChat, removeChat } = useChats();
+  // Grouping uses "now" once per mount; it only needs day precision.
+  const [now] = useState(() => Date.now());
 
   function go(chatId: string | null) {
     openChat(chatId);
@@ -97,54 +110,64 @@ export function SidebarNav({
         <button
           type="button"
           onClick={() => go(null)}
-          className="flex h-9 w-full items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-small font-medium text-ink shadow-card transition-colors duration-150 hover:bg-hover"
+          className="flex h-9 w-full items-center gap-2 rounded-md bg-accent px-2.5 text-small font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover"
         >
           <IconPlus className="h-4 w-4" />
           New chat
         </button>
       </div>
 
-      <p className="mt-5 px-5 pb-1 text-caption font-medium text-ink-muted">
-        Recent
-      </p>
-      <ul className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {chats === null && (
-          <li className="px-2.5 py-2 text-small text-ink-muted">Loading…</li>
+          <p className="px-2.5 py-2 text-small text-ink-muted">Loading…</p>
         )}
         {chats && chats.length === 0 && (
-          <li className="px-2.5 py-2 text-small text-ink-muted">
-            No chats yet.
-          </li>
+          <p className="px-2.5 py-2 text-small text-ink-muted">No chats yet.</p>
         )}
-        {(chats ?? []).slice(0, 30).map((chat) => {
-          const current = pathname === "/app" && chat.id === activeId;
+        {(["Today", "Yesterday", "Earlier"] as const).map((group) => {
+          const rows = (chats ?? [])
+            .slice(0, 30)
+            .filter((chat) => dayGroup(chat.updated_at, now) === group);
+          if (rows.length === 0) return null;
           return (
-            <li key={chat.id} className="group relative">
-              <button
-                type="button"
-                onClick={() => go(chat.id)}
-                aria-current={current ? "true" : undefined}
-                className={cn(
-                  "h-8 w-full truncate rounded-md px-2.5 pr-8 text-left text-small transition-colors duration-150",
-                  current
-                    ? "bg-accent-soft font-medium text-accent"
-                    : "text-ink-secondary hover:bg-hover hover:text-ink",
-                )}
-              >
-                {chat.title}
-              </button>
-              <button
-                type="button"
-                onClick={() => void onDelete(chat.id, chat.title)}
-                aria-label={`Delete chat “${chat.title}”`}
-                className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-ink-muted opacity-0 transition-opacity duration-150 hover:text-error focus-visible:opacity-100 group-hover:opacity-100"
-              >
-                <IconX className="h-3.5 w-3.5" />
-              </button>
-            </li>
+            <section key={group} className="mt-4 first:mt-5">
+              <h2 className="px-2.5 pb-1 text-caption font-medium text-ink-muted" style={{ fontFamily: "inherit", letterSpacing: 0, fontWeight: 500 }}>
+                {group}
+              </h2>
+              <ul>
+                {rows.map((chat) => {
+                  const current = pathname === "/app" && chat.id === activeId;
+                  return (
+                    <li key={chat.id} className="group relative">
+                      <button
+                        type="button"
+                        onClick={() => go(chat.id)}
+                        aria-current={current ? "true" : undefined}
+                        className={cn(
+                          "h-8 w-full truncate rounded-md px-2.5 pr-8 text-left text-small transition-colors duration-150",
+                          current
+                            ? "bg-accent-soft font-medium text-ink"
+                            : "text-ink-secondary hover:bg-hover hover:text-ink",
+                        )}
+                      >
+                        {chat.title}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onDelete(chat.id, chat.title)}
+                        aria-label={`Delete chat “${chat.title}”`}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-ink-muted opacity-0 transition-opacity duration-150 hover:text-error focus-visible:opacity-100 group-hover:opacity-100"
+                      >
+                        <IconX className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           );
         })}
-      </ul>
+      </div>
     </nav>
   );
 }

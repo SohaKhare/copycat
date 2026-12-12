@@ -6,15 +6,16 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useChats } from "@/components/app/ChatsProvider";
-import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
-import { IconCheck, IconMic, IconSend } from "@/components/ui/Icons";
+import { IconCheck, IconMic, IconSend, IconX } from "@/components/ui/Icons";
 import { Markdown } from "@/components/ui/Markdown";
 import { PlanPreviewCard } from "@/components/chat/PlanPreviewCard";
 import { RunStepsToggle } from "@/components/chat/RunStepsToggle";
@@ -38,27 +39,26 @@ import { useMicRecorder } from "@/lib/use-mic-recorder";
 import { cn } from "@/lib/utils";
 
 /**
- * Chat: the home screen (DESIGN.md v2 §5-6).
- *
- * The user's messages sit right on a soft accent tint; CopyCat's replies sit on
- * the page with an avatar. A run is a compact card (result, skill, where it ran).
- * Each chat keeps its own context on the server; "New chat" starts clean.
+ * Chat: the home screen. Ink is you, cocoa is CopyCat (same idea as the landing
+ * page). Your messages are a soft chip on the right; CopyCat's replies are plain
+ * text beside the cat head, and a run ends in a one-line receipt. No bubbles
+ * with tails, no cards around everything.
  */
 
 const ENV_LABEL: Record<string, string> = {
-  macos: "Runs on your Mac",
-  windows: "Runs on Windows",
-  browser: "Runs in the browser",
+  macos: "on your Mac",
+  windows: "on Windows",
+  browser: "in the browser",
 };
 
 function Avatar() {
-  return <Orb className="mt-1 h-5 w-5" />;
+  return <Orb className="mt-0.5 h-6 w-6" />;
 }
 
 function UserMessage({ text }: { text: string }) {
   return (
-    <div className="flex justify-end">
-      <p className="max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-accent-soft px-3.5 py-2 text-base text-ink">
+    <div className="animate-rise flex justify-end">
+      <p className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-hover px-4 py-2.5 text-base text-ink">
         {text}
       </p>
     </div>
@@ -76,36 +76,45 @@ function AssistantMessage({
   const skills = message.meta?.skills ?? [];
 
   return (
-    <div className="flex gap-3">
+    <div className="animate-rise flex gap-3">
       <Avatar />
       <div className="min-w-0 flex-1">
         <Markdown className="text-base text-ink">{message.content}</Markdown>
 
         {(success != null || skills.length > 0) && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 shadow-card">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 text-small">
             {success != null && (
-              <Badge tone={success ? "success" : "error"}>
+              <span
+                className={cn(
+                  "flex items-center gap-1.5 font-medium",
+                  success ? "text-success" : "text-error",
+                )}
+              >
                 {success ? (
                   <>
-                    <IconCheck className="h-3 w-3" /> Succeeded
+                    <IconCheck className="h-3.5 w-3.5" /> Done
                   </>
                 ) : (
-                  "Failed"
+                  <>
+                    <IconX className="h-3.5 w-3.5" /> Failed
+                  </>
                 )}
-              </Badge>
+              </span>
             )}
             {skills.map((skill) => (
               <span
                 key={`${skill.name}-${skill.environment}`}
-                className="flex items-center gap-2 text-small"
+                className="flex items-baseline gap-2"
               >
                 <span className="font-medium text-ink">{skill.name}</span>
-                <Badge>{ENV_LABEL[skill.environment] ?? skill.environment}</Badge>
+                <span className="font-mono text-caption text-ink-muted">
+                  {ENV_LABEL[skill.environment] ?? skill.environment}
+                </span>
               </span>
             ))}
             <Link
               href="/app/activity"
-              className="ml-auto text-small font-medium text-accent hover:text-accent-hover"
+              className="ml-auto font-medium text-accent hover:text-accent-hover"
             >
               View in Activity
             </Link>
@@ -132,9 +141,12 @@ function Working() {
   return (
     <div className="flex gap-3" role="status">
       <Avatar />
-      <p className="animate-skeleton pt-0.5 text-base text-ink-muted">
-        Working on it…
-      </p>
+      <div className="pt-0.5">
+        <p className="text-base text-ink-secondary">Working on it</p>
+        <div className="mt-2 h-px w-44 overflow-hidden bg-line" aria-hidden="true">
+          <div className="animate-indeterminate-slide h-px w-1/4 bg-accent" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -146,46 +158,64 @@ function EmptyChat({
   skills: SavedSkill[] | null;
   onPick: (text: string) => void;
 }) {
-  const ready = (skills ?? []).filter((s) => s.status === "accepted").slice(0, 4);
+  const ready = (skills ?? []).filter((s) => s.status === "accepted").slice(0, 5);
+  const none = skills !== null && ready.length === 0;
 
   return (
-    <div className="m-auto flex w-full max-w-xl flex-col items-center px-2 text-center">
-      <Orb className="h-12 w-12" />
-      <h1 className="mt-4 text-h2 text-ink">What should I do for you?</h1>
-      {skills !== null && ready.length === 0 ? (
+    <div className="animate-rise my-auto w-full py-6">
+      <Orb className="h-9 w-9" />
+      <h1 className="mt-5 max-w-[14ch] text-[clamp(2.25rem,6vw,3.5rem)] leading-[1.02] text-ink">
+        {none ? "Teach CopyCat a chore." : "What should we get done?"}
+      </h1>
+      {none ? (
         <>
-          <p className="mt-2 max-w-sm text-base text-ink-secondary">
-            CopyCat runs workflows you&apos;ve taught it. Teach your first one
-            and it will show up here.
+          <p className="mt-4 max-w-md text-body-lg text-ink-secondary">
+            CopyCat runs things you&apos;ve shown it once. Teach your first one
+            and it will be listed here, ready to run.
           </p>
-          <Link
-            href="/app/teach"
-            className="mt-4 inline-flex h-9 items-center rounded-md bg-accent px-4 text-small font-medium text-on-accent transition-colors duration-150 hover:bg-accent-hover"
-          >
-            Teach a skill
-          </Link>
+          <div className="mt-6">
+            <Button href="/app/teach" size="lg">
+              Teach a skill
+            </Button>
+          </div>
         </>
       ) : (
         <>
-          <p className="mt-2 text-base text-ink-secondary">
-            Ask for something you&apos;ve taught it, or try one of these.
+          <p className="mt-4 max-w-md text-body-lg text-ink-secondary">
+            Pick something you&apos;ve taught it, or type your own request below.
           </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {ready.map((skill) => (
-              <button
-                key={skill.id}
-                type="button"
-                onClick={() => onPick(skill.name)}
-                className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-small text-ink-secondary transition-colors duration-150 hover:bg-hover hover:text-ink"
-              >
-                {skill.name}
-              </button>
-            ))}
-          </div>
+          {ready.length > 0 && (
+            <ul className="mt-8 divide-y divide-line border-y border-line">
+              {ready.map((skill) => (
+                <li key={skill.id}>
+                  <button
+                    type="button"
+                    onClick={() => onPick(skill.name)}
+                    className="group flex w-full items-center justify-between gap-4 py-3.5 text-left"
+                  >
+                    <span className="text-[16px] font-medium text-ink">{skill.name}</span>
+                    <span className="flex shrink-0 items-center gap-3">
+                      <span className="font-mono text-caption text-ink-muted">
+                        {ENV_LABEL[skill.environment] ?? skill.environment}
+                      </span>
+                      <span className="text-small font-medium text-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                        Run
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
     </div>
   );
+}
+
+function subscribeToSettings(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
 }
 
 /** One conversation. Remounted (via `key`) whenever the user opens another chat. */
@@ -218,6 +248,7 @@ function ChatThread() {
   const lastRequest = useRef<{ input: ExecuteInput; label: string } | null>(null);
   const { recording, micUnavailable, start, stop } = useMicRecorder();
 
+  const confirmChanges = useSyncExternalStore(subscribeToSettings, getConfirmChanges, () => true);
   const busy = pending !== null || preview !== null;
 
   // Load this chat's messages (or, for a new chat, the skills for suggestions).
@@ -400,8 +431,8 @@ function ChatThread() {
 
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col lg:h-dvh">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-6">
-        <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col gap-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-8 md:px-8">
+        <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col gap-7">
           {loading && (
             <p role="status" className="text-small text-ink-muted">
               Loading messages…
@@ -458,8 +489,8 @@ function ChatThread() {
         </div>
       </div>
 
-      <div className="px-4 pb-4 md:px-6 md:pb-5">
-        <div className="mx-auto w-full max-w-[720px]">
+      <div className="px-4 pb-4 md:px-8 md:pb-6">
+        <div className="mx-auto w-full max-w-[760px]">
           {error && (
             <div className="mb-3">
               <ErrorBanner onRetry={error.canRetry ? retry : undefined}>{error.message}</ErrorBanner>
@@ -467,7 +498,7 @@ function ChatThread() {
           )}
           <form
             onSubmit={onSubmit}
-            className="flex items-end gap-1.5 rounded-xl border border-line bg-surface p-2 pl-4 shadow-card transition-colors duration-150 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-soft"
+            className="rounded-2xl border border-line bg-surface p-3 shadow-card transition-colors duration-150 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-soft"
           >
             <textarea
               ref={inputRef}
@@ -478,38 +509,53 @@ function ChatThread() {
               placeholder={
                 recording
                   ? "Listening… tap the mic to send"
-                  : "Ask CopyCat to do something you’ve taught it…"
+                  : "Ask for something you’ve taught it…"
               }
               aria-label="Message CopyCat"
               disabled={busy || recording}
-              className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-base text-ink outline-none placeholder:text-ink-muted disabled:opacity-60"
+              className="block max-h-48 min-h-11 w-full resize-none bg-transparent px-1.5 py-1.5 text-[16px] text-ink outline-none placeholder:text-ink-muted disabled:opacity-60"
             />
-            <button
-              type="button"
-              onClick={toggleRecording}
-              disabled={micUnavailable || busy}
-              aria-label={recording ? "Stop recording and send" : "Speak your request"}
-              aria-pressed={recording}
-              title={micUnavailable ? "Microphone isn’t available here" : undefined}
-              className={cn(
-                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40",
-                recording && "animate-pulse-ring bg-accent text-on-accent hover:bg-accent-hover hover:text-on-accent",
-              )}
-            >
-              <IconMic className="h-[18px] w-[18px]" />
-            </button>
-            <button
-              type="submit"
-              disabled={!text.trim() || busy || recording}
-              aria-label="Send"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors duration-150 hover:bg-accent-hover disabled:opacity-40"
-            >
-              <IconSend className="h-4 w-4" />
-            </button>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <p className="whitespace-nowrap px-1.5 text-caption text-ink-muted">
+                <span className="hidden sm:inline">
+                  {confirmChanges
+                    ? "Changes to files are shown first. "
+                    : "Runs start straight away. "}
+                </span>
+                <Link
+                  href="/app/settings"
+                  className="text-ink-secondary underline underline-offset-2 hover:text-ink"
+                >
+                  Safe runs
+                  <span className="sm:hidden"> {confirmChanges ? "on" : "off"}</span>
+                </Link>
+              </p>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleRecording}
+                  disabled={micUnavailable || busy}
+                  aria-label={recording ? "Stop recording and send" : "Speak your request"}
+                  aria-pressed={recording}
+                  title={micUnavailable ? "Microphone isn’t available here" : undefined}
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40",
+                    recording && "animate-pulse-ring bg-accent text-on-accent hover:bg-accent-hover hover:text-on-accent",
+                  )}
+                >
+                  <IconMic className="h-[18px] w-[18px]" />
+                </button>
+                <button
+                  type="submit"
+                  disabled={!text.trim() || busy || recording}
+                  aria-label="Send"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent transition-colors duration-150 hover:bg-accent-hover disabled:opacity-40"
+                >
+                  <IconSend className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
           </form>
-          <p className="mt-2 text-center text-caption text-ink-muted">
-            CopyCat can make mistakes. Check file changes in Activity.
-          </p>
         </div>
       </div>
     </div>

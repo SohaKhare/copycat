@@ -1,24 +1,16 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
+import { IBM_Plex_Mono, Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 
-/* IBM Plex: a technical, humanist sans with a matching mono. Fits a product
-   about watching and repeating computer work, and avoids the default-Inter look. */
-const plexSans = IBM_Plex_Sans({
-  variable: "--font-plex-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-});
-
+/* Mono is only for paths, code and ids. */
 const plexMono = IBM_Plex_Mono({
   variable: "--font-plex-mono",
   subsets: ["latin"],
   weight: ["400", "500"],
 });
 
-/* Landing page only (see .landing in globals.css). Bricolage Grotesque has
-   real character at large sizes (optical size + width axes), Instrument Sans
-   keeps body text calm. The app keeps Plex until it is redesigned. */
+/* Bricolage Grotesque has real character at large sizes (optical size and
+   width axes); Instrument Sans keeps body text calm. */
 const landingDisplay = Bricolage_Grotesque({
   variable: "--font-landing-display",
   subsets: ["latin"],
@@ -43,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${plexSans.variable} ${plexMono.variable} ${landingSans.variable} ${landingDisplay.variable} h-full`}
+      className={`${plexMono.variable} ${landingSans.variable} ${landingDisplay.variable} h-full`}
       suppressHydrationWarning
     >
       <head>
