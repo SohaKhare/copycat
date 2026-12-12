@@ -143,6 +143,10 @@ def env(main_module, fake_db, monkeypatch):
         return users[token]
 
     monkeypatch.setattr(auth, "verify_token", verify)
+    # These tests run real file operations for macOS plans. execute_plan refuses a
+    # plan whose environment differs from the host, which made them pass on a Mac
+    # and fail on Linux CI. The file operations themselves are not OS specific.
+    monkeypatch.setattr("backend.executors.router.get_current_environment", lambda: "macos")
 
     contexts = []
 
