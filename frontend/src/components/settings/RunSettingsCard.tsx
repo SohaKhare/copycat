@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card } from "@/components/ui/Card";
 import { Switch } from "@/components/ui/Switch";
 import {
   CONFIRM_CHANGES_DESCRIPTION,
@@ -27,16 +26,22 @@ export function RunSettingsCard() {
   }
 
   return (
-    <Card className="p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-body-lg font-semibold text-ink">Safe runs</h2>
-          <p className="mt-2 max-w-2xl text-small text-ink-secondary">
-            {CONFIRM_CHANGES_DESCRIPTION}
-          </p>
-          <p className="mt-3 text-caption text-ink-muted">
-            Deleted items go to a trash folder inside your workspace, and any run
-            that changed files can be undone from Activity or from the reply.
+    <section>
+      <h2 className="text-[1.5rem] leading-tight text-ink">Safe runs</h2>
+      <p className="mt-2 max-w-xl text-small text-ink-secondary">{CONFIRM_CHANGES_DESCRIPTION}</p>
+      <p className="mt-2 max-w-xl text-caption text-ink-muted">
+        Deleted items go to a trash folder inside your workspace, and any run that changed files can be undone from Activity or from the reply.
+      </p>
+
+      <div className="mt-6 flex items-center justify-between gap-6 border-y border-line py-5">
+        <div className="min-w-0">
+          <p className="font-medium text-ink">{CONFIRM_CHANGES_LABEL}</p>
+          <p className="mt-0.5 text-small text-ink-secondary">
+            {hydrated
+              ? enabled
+                ? "On. You see the plan and press Run first."
+                : "Off. File changes run straight away (you can still undo them)."
+              : "Loading preference…"}
           </p>
         </div>
         {hydrated ? (
@@ -48,15 +53,6 @@ export function RunSettingsCard() {
           />
         )}
       </div>
-      <p className="mt-4 text-caption text-ink-secondary">
-        <span className="font-medium text-ink">{CONFIRM_CHANGES_LABEL}</span>
-        {" — "}
-        {hydrated
-          ? enabled
-            ? "On. You see the plan and press Run first."
-            : "Off. File changes run straight away (you can still undo them)."
-          : "Loading preference…"}
-      </p>
-    </Card>
+    </section>
   );
 }

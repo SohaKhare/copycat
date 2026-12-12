@@ -1,7 +1,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { Card } from "@/components/ui/Card";
 import {
   getThemePreference,
   setThemePreference,
@@ -24,12 +23,14 @@ export function AppearanceCard() {
   );
 
   return (
-    <Card className="p-5">
-      <h2 className="text-body-lg font-semibold text-ink">Appearance</h2>
-      <p className="mt-1 text-small text-ink-secondary">
-        Choose how CopyCat looks on this device.
-      </p>
-      <div role="radiogroup" aria-label="Theme" className="mt-4 grid gap-2 sm:grid-cols-3">
+    <section>
+      <h2 className="text-[1.5rem] leading-tight text-ink">Appearance</h2>
+      <p className="mt-2 max-w-xl text-small text-ink-secondary">Choose how CopyCat looks on this device.</p>
+      <div
+        role="radiogroup"
+        aria-label="Theme"
+        className="mt-6 divide-y divide-line border-y border-line"
+      >
         {OPTIONS.map((option) => {
           const selected = preference === option.value;
           return (
@@ -39,19 +40,25 @@ export function AppearanceCard() {
               role="radio"
               aria-checked={selected}
               onClick={() => setThemePreference(option.value)}
-              className={cn(
-                "rounded-lg border px-3 py-2.5 text-left transition-colors duration-150",
-                selected
-                  ? "border-accent bg-accent-soft"
-                  : "border-line bg-surface hover:bg-hover",
-              )}
+              className="group flex w-full items-center gap-4 py-4 text-left"
             >
-              <span className="block text-small font-medium text-ink">{option.label}</span>
-              <span className="block text-caption text-ink-secondary">{option.hint}</span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors duration-150",
+                  selected ? "border-accent" : "border-line group-hover:border-ink-muted",
+                )}
+              >
+                {selected && <span className="h-2 w-2 rounded-full bg-accent" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-medium text-ink">{option.label}</span>
+                <span className="block text-small text-ink-secondary">{option.hint}</span>
+              </span>
             </button>
           );
         })}
       </div>
-    </Card>
+    </section>
   );
 }

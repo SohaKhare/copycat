@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import {
   ApiError,
   forgetAllMemory,
@@ -50,13 +49,11 @@ export function MemoryCard() {
   }
 
   return (
-    <Card className="p-6">
+    <section>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-xl">
-          <h2 className="text-body-lg font-semibold text-ink">
-            CopyCat remembers
-          </h2>
-          <p className="mt-1 text-small text-ink-secondary">
+          <h2 className="text-[1.5rem] leading-tight text-ink">CopyCat remembers</h2>
+          <p className="mt-2 text-small text-ink-secondary">
             Lasting details from your chats, like your name or where you keep
             files, so you don&apos;t have to repeat them. Passwords and other
             secrets are never saved.
@@ -81,28 +78,28 @@ export function MemoryCard() {
       )}
 
       {facts === null && !error && (
-        <p className="mt-4 text-small text-ink-muted">Loading…</p>
+        <p className="mt-6 text-small text-ink-muted">Loading…</p>
       )}
 
       {facts && facts.length === 0 && (
-        <p className="mt-4 text-small text-ink-muted">
+        <p className="mt-6 border-y border-dashed border-line py-6 text-small text-ink-secondary">
           Nothing yet. CopyCat learns as you chat.
         </p>
       )}
 
       {facts && facts.length > 0 && (
-        <ul className="mt-4 flex flex-col divide-y divide-line">
+        <ul className="mt-6 flex flex-col divide-y divide-line border-y border-line">
           {facts.map((fact) => (
             <li
               key={fact.id}
-              className="flex items-center justify-between gap-4 py-2"
+              className="flex items-center justify-between gap-4 py-3"
             >
               <span className="text-small text-ink">{fact.text}</span>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void run(() => forgetFact(fact.id))}
-                className="shrink-0 text-small font-medium text-accent transition-colors duration-200 hover:text-accent-hover disabled:opacity-50"
+                className="shrink-0 text-small font-medium text-ink-secondary transition-colors duration-200 hover:text-error disabled:opacity-50"
               >
                 Forget
               </button>
@@ -110,6 +107,6 @@ export function MemoryCard() {
           ))}
         </ul>
       )}
-    </Card>
+    </section>
   );
 }

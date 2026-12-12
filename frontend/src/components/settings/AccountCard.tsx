@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { AUTH_DISABLED, getSupabase, signOutAndRedirect } from "@/lib/supabase";
 
 export function AccountCard() {
@@ -21,16 +20,16 @@ export function AccountCard() {
   }, []);
 
   return (
-    <Card className="p-5">
-      <h2 className="text-body-lg font-semibold text-ink">Account</h2>
+    <section>
+      <h2 className="text-[1.5rem] leading-tight text-ink">Account</h2>
       {AUTH_DISABLED ? (
-        <p className="mt-1 text-small text-ink-secondary">
+        <p className="mt-2 text-small text-ink-secondary">
           Sign-in is turned off for this install, so everything runs as a single
           local user.
         </p>
       ) : (
         <>
-          <p className="mt-1 text-small text-ink-secondary">
+          <p className="mt-2 text-small text-ink-secondary">
             {email ? (
               <>
                 Signed in as <strong className="text-ink">{email}</strong>.
@@ -42,13 +41,13 @@ export function AccountCard() {
           <Button
             variant="secondary"
             size="sm"
-            className="mt-4"
+            className="mt-6"
             onClick={() => void signOutAndRedirect()}
           >
             Sign out
           </Button>
         </>
       )}
-    </Card>
+    </section>
   );
 }

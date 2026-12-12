@@ -99,7 +99,7 @@ The main pattern is a list separated by 1px lines, with no box around it:
 - **Skills.** Grouped by what needs the user (see section 5). A summary line under the title, for example "3 skills. 2 ready to run, 1 waiting for your review." **New skill** opens the Teach page.
 - **Activity.** A log grouped by day: time in mono, a status dot, skill name, "Done" or "Failed", the command, the environment. Expanding a row shows the result and, for file runs, the steps with **Undo** and **Resume**.
 - **Teach.** Underline tabs (Screen recording, Voice or text). One large drop zone with a display headline. The upload, error and voice-working states are hairline blocks. The review screen shows the learned goal as a headline, then the skill with numbered steps and **Accept / Reject / Edit**.
-- **Settings.** One card per topic (providers, workspace, privacy, safe runs, memory, appearance, account).
+- **Settings.** One section visible at a time, chosen from a plain text list (underline tabs on mobile): AI providers, Workspace, Safe runs, Privacy, Memory, Appearance, Account. Each is an open page with a display heading, a short explanation, and hairline rows. Toggles are one bordered row with the label, its current state, and the switch.
 
 ## 7. Components
 

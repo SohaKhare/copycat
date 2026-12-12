@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { ApiError, getWorkspaceSetting, setWorkspaceSetting } from "@/lib/api";
 
@@ -42,17 +41,18 @@ export function WorkspaceSettingsCard() {
   }
 
   return (
-    <Card className="p-6">
-      <h2 className="text-body-lg font-semibold text-ink">Workspace folder</h2>
-      <p className="mt-2 max-w-2xl text-small text-ink-secondary">
+    <section>
+      <h2 className="text-[1.5rem] leading-tight text-ink">Workspace folder</h2>
+      <p className="mt-2 max-w-xl text-small text-ink-secondary">
         CopyCat only reads, moves and creates files inside this folder. Paste the full path of a
         folder on the machine running the CopyCat backend; it is created if it doesn’t exist.
       </p>
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
         <Input
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="/Users/you/Documents/CopyCat"
+          className="font-mono"
           aria-label="Workspace folder path"
           spellCheck={false}
         />
@@ -68,6 +68,6 @@ export function WorkspaceSettingsCard() {
           {message.text}
         </p>
       )}
-    </Card>
+    </section>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card } from "@/components/ui/Card";
 import { Switch } from "@/components/ui/Switch";
 import {
   getHidePersonalDetails,
@@ -28,18 +27,22 @@ export function PrivacySettingsCard() {
   }
 
   return (
-    <Card className="p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-body-lg font-semibold text-ink">
-            Recording privacy
-          </h2>
-          <p className="mt-2 max-w-2xl text-small text-ink-secondary">
-            {PRIVACY_SETTING_DESCRIPTION}
-          </p>
-          <p className="mt-3 text-caption text-ink-muted">
-            Original frames stay on your machine. Only redacted copies are sent
-            for AI analysis.
+    <section>
+      <h2 className="text-[1.5rem] leading-tight text-ink">Recording privacy</h2>
+      <p className="mt-2 max-w-xl text-small text-ink-secondary">{PRIVACY_SETTING_DESCRIPTION}</p>
+      <p className="mt-2 max-w-xl text-caption text-ink-muted">
+        Original frames stay on your machine. Only redacted copies are sent for AI analysis.
+      </p>
+
+      <div className="mt-6 flex items-center justify-between gap-6 border-y border-line py-5">
+        <div className="min-w-0">
+          <p className="font-medium text-ink">{PRIVACY_SETTING_LABEL}</p>
+          <p className="mt-0.5 text-small text-ink-secondary">
+            {hydrated
+              ? enabled
+                ? "On by default. Sensitive details are hidden before analysis."
+                : "Off. Recordings are sent to AI without local redaction."
+              : "Loading preference…"}
           </p>
         </div>
         {hydrated ? (
@@ -51,15 +54,6 @@ export function PrivacySettingsCard() {
           />
         )}
       </div>
-      <p className="mt-4 text-caption text-ink-secondary">
-        <span className="font-medium text-ink">{PRIVACY_SETTING_LABEL}</span>
-        {" — "}
-        {hydrated
-          ? enabled
-            ? "On by default. Sensitive details are hidden before analysis."
-            : "Off. Recordings are sent to AI without local redaction."
-          : "Loading preference…"}
-      </p>
-    </Card>
+    </section>
   );
 }

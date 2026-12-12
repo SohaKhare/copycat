@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function SettingsPage() {
   return (
     <PageContainer>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" description="Providers, folders and how CopyCat behaves on this device." />
       <SettingsView />
     </PageContainer>
   );

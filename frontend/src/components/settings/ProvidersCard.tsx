@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import {
   ApiError,
@@ -56,22 +54,22 @@ export function ProvidersCard() {
   }
 
   return (
-    <Card className="p-6">
-      <h2 className="text-body-lg font-semibold text-ink">AI providers</h2>
-      <p className="mt-2 max-w-2xl text-small text-ink-secondary">
+    <section>
+      <h2 className="text-[1.5rem] leading-tight text-ink">AI providers</h2>
+      <p className="mt-2 max-w-xl text-small text-ink-secondary">
         Bring your own key. CopyCat tries providers from the top; if one fails or hits a limit it
         falls back to the next. Keys are stored only on the machine running the backend and are
         never shown again. Each key is tested before it is saved.
       </p>
 
       {data && data.providers.length === 0 && (
-        <p className="mt-4 text-small text-ink-muted">
+        <p className="mt-6 border-y border-dashed border-line py-6 text-small text-ink-secondary">
           No provider yet — add one below, or set GEMINI_API_KEY in backend/.env.
         </p>
       )}
 
       {data && data.providers.length > 0 && (
-        <ul className="mt-4 divide-y divide-line">
+        <ul className="mt-6 divide-y divide-line border-y border-line">
           {data.providers.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
@@ -85,11 +83,13 @@ export function ProvidersCard() {
                 </p>
                 {p.warnings.map((w) => (
                   <p key={w} role="note" className="mt-1 text-caption text-warning">
-                    ⚠ {w}
+                    {w}
                   </p>
                 ))}
               </div>
-              {p.primary && <Badge>Primary</Badge>}
+              {p.primary && (
+                <span className="text-caption font-medium text-accent">Primary</span>
+              )}
               {p.source === "saved" && (
                 <div className="flex gap-2">
                   {!p.primary && (
@@ -119,7 +119,8 @@ export function ProvidersCard() {
         </ul>
       )}
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+      <h3 className="mt-10 text-small font-medium text-ink-secondary">Add a provider</h3>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <select
           aria-label="Provider"
           value={kind}
@@ -127,7 +128,7 @@ export function ProvidersCard() {
             setKind(e.target.value);
             setModel("");
           }}
-          className="h-11 w-full rounded-md border border-line bg-surface px-4 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft"
+          className="h-9 w-full rounded-md border border-line bg-surface px-3 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft"
         >
           {data?.presets.map((p) => (
             <option key={p.kind} value={p.kind}>
@@ -174,6 +175,6 @@ export function ProvidersCard() {
           {error}
         </p>
       )}
-    </Card>
+    </section>
   );
 }
