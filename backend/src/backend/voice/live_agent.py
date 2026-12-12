@@ -28,7 +28,27 @@ CHUNK_SIZE = 1024
 
 LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
 
-pya = pyaudio.PyAudio()
+_pya: "pyaudio.PyAudio | None" = None
+
+
+def get_pya() -> "pyaudio.PyAudio":
+    """Open PortAudio on first use, not at import.
+
+    Creating PyAudio() needs a sound device. Doing it at import broke every
+    machine without one (CI runners, servers), because backend.main imports
+    this module even when nobody is using voice.
+    """
+    global _pya
+    if _pya is None:
+        _pya = pyaudio.PyAudio()
+    return _pya
+
+
+def release_pya() -> None:
+    global _pya
+    if _pya is not None:
+        _pya.terminate()
+        _pya = None
 
 RUN_COMMAND_TOOL = {
     "name": "run_command",
@@ -110,9 +130,9 @@ class VoiceSession:
         self.confirmation = VoiceConfirmation(user_id, run_planned)
 
     async def listen_mic(self):
-        mic_info = pya.get_default_input_device_info()
+        mic_info = get_pya().get_default_input_device_info()
         self.audio_stream = await asyncio.to_thread(
-            pya.open,
+            get_pya().open,
             format=FORMAT,
             channels=CHANNELS,
             rate=SEND_SAMPLE_RATE,
@@ -201,7 +221,7 @@ class VoiceSession:
 
     async def play_audio(self):
         stream = await asyncio.to_thread(
-            pya.open,
+            get_pya().open,
             format=FORMAT,
             channels=CHANNELS,
             rate=RECEIVE_SAMPLE_RATE,
@@ -245,7 +265,7 @@ def main():
     finally:
         if session.audio_stream:
             session.audio_stream.close()
-        pya.terminate()
+        release_pya()
 
 
 if __name__ == "__main__":
