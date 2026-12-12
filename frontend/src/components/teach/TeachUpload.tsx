@@ -156,43 +156,36 @@ export function TeachUpload() {
     );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {showModeSwitch && (
         <div
           role="tablist"
           aria-label="How to teach CopyCat"
-          className="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface p-1"
+          className="flex gap-5 border-b border-line text-small"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "video"}
-            onClick={() => setMode("video")}
-            className={cn(
-              "inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-small font-medium transition-colors duration-200",
-              mode === "video"
-                ? "bg-accent text-on-accent"
-                : "text-ink-secondary hover:bg-beige hover:text-ink",
-            )}
-          >
-            <IconVideo className="h-4 w-4" />
-            Screen recording
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "voice"}
-            onClick={() => setMode("voice")}
-            className={cn(
-              "inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-small font-medium transition-colors duration-200",
-              mode === "voice"
-                ? "bg-accent text-on-accent"
-                : "text-ink-secondary hover:bg-beige hover:text-ink",
-            )}
-          >
-            <IconMic className="h-4 w-4" />
-            Voice or text
-          </button>
+          {(
+            [
+              { key: "video", label: "Screen recording", Icon: IconVideo },
+              { key: "voice", label: "Voice or text", Icon: IconMic },
+            ] as const
+          ).map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={mode === key}
+              onClick={() => setMode(key)}
+              className={cn(
+                "-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 font-medium transition-colors duration-150",
+                mode === key
+                  ? "border-accent text-ink"
+                  : "border-transparent text-ink-secondary hover:text-ink",
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
         </div>
       )}
       {body}

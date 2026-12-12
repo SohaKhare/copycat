@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { VoiceComposer } from "@/components/app/VoiceComposer";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { IconX } from "@/components/ui/Icons";
 import { cn } from "@/lib/utils";
 import { ApiError, teachSkill, type UploadVideoResponse } from "@/lib/api";
 import { useMicRecorder } from "@/lib/use-mic-recorder";
@@ -66,8 +64,8 @@ export function TeachVoice({
 
   if (state === "working") {
     return (
-      <Card elevated className="flex flex-col gap-5 p-8">
-        <p className="text-caption font-medium text-ink-muted">
+      <div className="flex flex-col gap-4 border-y border-line py-6">
+        <p className="text-small font-medium text-ink-secondary">
           Teaching from your description
         </p>
         <ul className="flex flex-col gap-3">
@@ -99,23 +97,20 @@ export function TeachVoice({
             </li>
           ))}
         </ul>
-      </Card>
+      </div>
     );
   }
 
   if (state === "error") {
     return (
-      <Card elevated className="flex flex-col items-center gap-4 p-8 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-error/10 text-error">
-          <IconX className="h-6 w-6" />
-        </span>
-        <h2 className="text-body-lg font-semibold text-ink">
+      <div className="flex flex-col items-start gap-4 border-y border-line py-6">
+        <h2 className="font-heading text-[1.375rem] font-bold leading-tight tracking-[-0.03em] text-ink">
           That description didn&rsquo;t become a skill
         </h2>
         <p role="alert" className="max-w-md text-small text-ink-secondary">
           {error}
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" onClick={() => setState("idle")}>
             Try again
           </Button>
@@ -123,12 +118,12 @@ export function TeachVoice({
             Use a recording instead
           </Button>
         </div>
-      </Card>
+      </div>
     );
   }
 
   return (
-    <Card elevated className="flex flex-col gap-6 p-8">
+    <div className="py-2">
       <VoiceComposer
         recording={recording}
         micUnavailable={micUnavailable}
@@ -147,6 +142,6 @@ export function TeachVoice({
         submitLabel="Teach"
         textAriaLabel="Type a workflow for CopyCat to learn"
       />
-    </Card>
+    </div>
   );
 }

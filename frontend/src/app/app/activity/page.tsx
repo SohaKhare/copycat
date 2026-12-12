@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageContainer, PageHeader } from "@/components/app/PageHeader";
 import { RunSteps } from "@/components/activity/RunSteps";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
@@ -13,12 +12,12 @@ import { SkeletonRows } from "@/components/ui/Skeleton";
 import { ApiError, getExecutionHistory, type ExecutionHistoryItem } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Filter = "all" | "ok" | "failed";
+type Filter = "all" | "failed";
 
 const ENV_LABEL: Record<string, string> = {
-  macos: "Mac",
-  windows: "Windows",
-  browser: "Browser",
+  macos: "on your Mac",
+  windows: "on Windows",
+  browser: "in the browser",
 };
 
 function resultMessage(item: ExecutionHistoryItem): string {
@@ -33,12 +32,30 @@ function resultMessage(item: ExecutionHistoryItem): string {
   return "No details were recorded for this run.";
 }
 
-function when(value: string | undefined): string {
+function timeOf(value: string | undefined): string {
   if (!value) return "";
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? ""
-    : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    : date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/** "Today", "Yesterday", or the date, for grouping the log by day. */
+function dayLabel(value: string | undefined, now: number): string {
+  if (!value) return "Earlier";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Earlier";
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
+  const day = 86_400_000;
+  if (date.getTime() >= startOfToday) return "Today";
+  if (date.getTime() >= startOfToday - day) return "Yesterday";
+  return date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+}
+
+function summary(history: ExecutionHistoryItem[]): string {
+  const failed = history.filter((item) => !item.success).length;
+  const runs = `${history.length} ${history.length === 1 ? "run" : "runs"}`;
+  return failed === 0 ? `${runs}, all succeeded.` : `${runs}. ${failed} failed.`;
 }
 
 export default function ActivityPage() {
@@ -47,6 +64,8 @@ export default function ActivityPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [reload, setReload] = useState(0);
+  // Day grouping only needs day precision, so "now" is read once per mount.
+  const [now] = useState(() => Date.now());
 
   useEffect(() => {
     let cancelled = false;
@@ -65,25 +84,28 @@ export default function ActivityPage() {
     };
   }, [reload]);
 
-  const visible = useMemo(
-    () =>
-      (history ?? []).filter((item) =>
-        filter === "all" ? true : filter === "ok" ? item.success : !item.success,
-      ),
-    [history, filter],
+  const failedCount = useMemo(
+    () => (history ?? []).filter((item) => !item.success).length,
+    [history],
   );
 
-  const tabs: { key: Filter; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "ok", label: "Succeeded" },
-    { key: "failed", label: "Failed" },
-  ];
+  const days = useMemo(() => {
+    const rows = (history ?? []).filter((item) => (filter === "failed" ? !item.success : true));
+    const groups: { label: string; items: ExecutionHistoryItem[] }[] = [];
+    for (const item of rows) {
+      const label = dayLabel(item.created_at, now);
+      const last = groups[groups.length - 1];
+      if (last && last.label === label) last.items.push(item);
+      else groups.push({ label, items: [item] });
+    }
+    return groups;
+  }, [history, filter, now]);
 
   return (
     <PageContainer>
       <PageHeader
         title="Activity"
-        description="Everything CopyCat has run for you, newest first."
+        description={history && history.length > 0 ? summary(history) : "Everything CopyCat has run for you, newest first."}
       />
 
       {error && (
@@ -109,75 +131,118 @@ export default function ActivityPage() {
 
       {history !== null && history.length > 0 && (
         <>
-          <div role="tablist" aria-label="Filter activity" className="mb-4 flex gap-1">
-            {tabs.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={filter === tab.key}
-                onClick={() => setFilter(tab.key)}
-                className={cn(
-                  "h-8 rounded-md px-3 text-small font-medium transition-colors duration-150",
-                  filter === tab.key
-                    ? "bg-hover text-ink"
-                    : "text-ink-secondary hover:bg-hover hover:text-ink",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {visible.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-line px-4 py-10 text-center text-small text-ink-secondary">
-              Nothing matches this filter.
-            </p>
-          ) : (
-            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
-              {visible.map((item) => {
-                const open = openId === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => setOpenId(open ? null : item.id)}
-                      aria-expanded={open}
-                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-hover"
-                    >
-                      <IconChevronRight
-                        className={cn(
-                          "h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150",
-                          open && "rotate-90",
-                        )}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-base font-medium text-ink">
-                          {item.skill_name}
-                        </span>
-                        <span className="block truncate text-small text-ink-secondary">
-                          &ldquo;{item.command}&rdquo;
-                          {when(item.created_at) ? ` · ${when(item.created_at)}` : ""}
-                        </span>
-                      </span>
-                      <Badge>{ENV_LABEL[item.environment] ?? item.environment}</Badge>
-                      <Badge tone={item.success ? "success" : "error"}>
-                        {item.success ? "Succeeded" : "Failed"}
-                      </Badge>
-                    </button>
-                    {open && (
-                      <div className="border-t border-line bg-cream px-4 py-4 pl-11">
-                        <Markdown className="text-small text-ink-secondary">
-                          {resultMessage(item)}
-                        </Markdown>
-                        <RunSteps item={item} onChanged={() => setReload((n) => n + 1)} />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+          {failedCount > 0 && (
+            <div role="tablist" aria-label="Filter activity" className="mb-2 flex gap-4 text-small">
+              {(
+                [
+                  { key: "all", label: "All runs" },
+                  { key: "failed", label: `Failed ${failedCount}` },
+                ] as { key: Filter; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === tab.key}
+                  onClick={() => setFilter(tab.key)}
+                  className={cn(
+                    "-mb-px border-b-2 pb-1.5 font-medium transition-colors duration-150",
+                    filter === tab.key
+                      ? "border-accent text-ink"
+                      : "border-transparent text-ink-secondary hover:text-ink",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           )}
+
+          {days.map((day) => (
+            <section key={day.label} className="mt-8 first:mt-4" aria-label={day.label}>
+              <h2
+                className="text-small font-medium text-ink-secondary"
+                style={{ fontFamily: "inherit", letterSpacing: 0, fontWeight: 500 }}
+              >
+                {day.label}
+              </h2>
+              <ul className="mt-2 divide-y divide-line border-y border-line">
+                {day.items.map((item) => {
+                  const open = openId === item.id;
+                  const panelId = `run-${item.id}`;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(open ? null : item.id)}
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        className="group grid w-full grid-cols-[4.25rem_1fr_auto] items-baseline gap-x-3 py-3.5 text-left"
+                      >
+                        <span className="font-mono text-caption text-ink-muted">
+                          {timeOf(item.created_at)}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "h-1.5 w-1.5 shrink-0 rounded-full",
+                                item.success ? "bg-success" : "bg-error",
+                              )}
+                            />
+                            <span className="truncate text-[16px] font-medium text-ink">
+                              {item.skill_name}
+                            </span>
+                            <span
+                              className={cn(
+                                "shrink-0 text-small",
+                                item.success ? "text-ink-muted" : "font-medium text-error",
+                              )}
+                            >
+                              {item.success ? "Done" : "Failed"}
+                            </span>
+                          </span>
+                          <span className="mt-0.5 block truncate text-small text-ink-secondary">
+                            &ldquo;{item.command}&rdquo;
+                          </span>
+                        </span>
+                        <span className="flex items-center gap-3">
+                          <span className="hidden font-mono text-caption text-ink-muted sm:block">
+                            {ENV_LABEL[item.environment] ?? item.environment}
+                          </span>
+                          <IconChevronRight
+                            className={cn(
+                              "h-4 w-4 shrink-0 text-ink-muted transition-transform duration-200 group-hover:text-ink",
+                              open && "rotate-90",
+                            )}
+                          />
+                        </span>
+                      </button>
+
+                      <div
+                        id={panelId}
+                        inert={!open}
+                        className={cn(
+                          "grid transition-[grid-template-rows] duration-200 ease-out",
+                          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+                        )}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="pb-5 pl-[4.75rem] pr-1">
+                            <Markdown className="text-small text-ink-secondary">
+                              {resultMessage(item)}
+                            </Markdown>
+                            <RunSteps item={item} onChanged={() => setReload((n) => n + 1)} />
+                          </div>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
         </>
       )}
     </PageContainer>

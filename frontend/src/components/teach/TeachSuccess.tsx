@@ -9,10 +9,7 @@ import {
   type SavedSkill,
   type UploadVideoResponse,
 } from "@/lib/api";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { IconCheck } from "@/components/ui/Icons";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
 import { PRIVACY_STATUS_MESSAGE } from "@/lib/privacy-settings";
@@ -37,12 +34,17 @@ function parseSteps(steps: Record<string, unknown>[]): SkillStep[] {
   }));
 }
 
-function statusTone(status: string): "warning" | "success" | "error" | "neutral" {
-  if (status === "accepted") return "success";
-  if (status === "rejected") return "error";
-  if (status === "pending") return "warning";
-  return "neutral";
-}
+const STATUS: Record<string, { label: string; dot: string }> = {
+  accepted: { label: "Ready to run", dot: "bg-success" },
+  rejected: { label: "Rejected", dot: "bg-ink-muted" },
+  pending: { label: "Needs your review", dot: "bg-warning" },
+};
+
+const ENV_LABEL: Record<string, string> = {
+  macos: "on your Mac",
+  windows: "on Windows",
+  browser: "in the browser",
+};
 
 function suggestedCommand(skill: SavedSkill): string {
   return skill.name;
@@ -143,7 +145,7 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
   }
 
   return (
-    <li className="rounded-md border border-line bg-surface p-4">
+    <li className="py-6">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">
           {editing ? (
@@ -154,19 +156,23 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
               className="font-medium"
             />
           ) : (
-            <p className="font-medium text-ink">{skill.name}</p>
+            <p className="font-heading text-[1.375rem] font-bold leading-tight tracking-[-0.03em] text-ink">
+              {skill.name}
+            </p>
           )}
-          <p className="mt-1 text-caption text-ink-muted">
-            {skill.environment} · {steps.length}{" "}
+          <p className="mt-1.5 font-mono text-caption text-ink-muted">
+            {ENV_LABEL[skill.environment] ?? skill.environment} · {steps.length}{" "}
             {steps.length === 1 ? "step" : "steps"} · {skill.confidence}{" "}
             confidence
           </p>
         </div>
-        <Badge tone={statusTone(skill.status)}>
-          {skill.status === "pending"
-            ? "Pending review"
-            : skill.status.charAt(0).toUpperCase() + skill.status.slice(1)}
-        </Badge>
+        <span className="flex shrink-0 items-center gap-2 text-small text-ink-secondary">
+          <span
+            aria-hidden="true"
+            className={cn("h-1.5 w-1.5 rounded-full", (STATUS[skill.status] ?? STATUS.pending).dot)}
+          />
+          {(STATUS[skill.status] ?? STATUS.pending).label}
+        </span>
       </div>
 
       {editing ? (
@@ -182,22 +188,23 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
           )}
         />
       ) : (
-        <p className="mt-2 text-small text-ink-secondary">{skill.description}</p>
+        <p className="mt-3 max-w-xl text-small text-ink-secondary">{skill.description}</p>
       )}
 
-      <div className="mt-4 flex flex-col gap-2">
-        <p className="text-caption font-medium text-ink-muted">
-          Workflow steps
+      <div className="mt-5 flex flex-col gap-3">
+        <p className="text-small font-medium text-ink-secondary">
+          Steps it learned
         </p>
-        <ol className="flex flex-col gap-2">
+        <ol className="flex flex-col gap-2.5">
           {(editing ? draftSteps : steps).map((step, index) => (
             <li
               key={step.step_number}
-              className="rounded-md border border-line bg-beige px-3 py-2"
+              className="grid grid-cols-[1.5rem_1fr] items-baseline gap-x-3"
             >
-              <p className="text-caption text-ink-muted">
-                Step {step.step_number}
-              </p>
+              <span className="text-right font-mono text-caption text-ink-muted">
+                {step.step_number}
+              </span>
+              <div>
               {editing ? (
                 <textarea
                   value={draftSteps[index]?.description ?? ""}
@@ -212,13 +219,14 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
                   aria-label={`Step ${step.step_number} description`}
                   rows={2}
                   className={cn(
-                    "mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-small text-ink",
+                    "w-full rounded-md border border-line bg-surface px-3 py-2 text-small text-ink",
                     "focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-soft",
                   )}
                 />
               ) : (
-                <p className="mt-0.5 text-small text-ink">{step.description}</p>
+                <p className="text-[15px] text-ink">{step.description}</p>
               )}
+              </div>
             </li>
           ))}
         </ol>
@@ -230,7 +238,7 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-6 flex flex-wrap gap-2">
         {editing ? (
           <>
             <Button
@@ -258,7 +266,7 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
                   onClick={handleAccept}
                   disabled={busy !== null}
                 >
-                  {busy === "accept" ? "Accepting…" : "Accept skill"}
+                  {busy === "accept" ? "Accepting…" : "Accept"}
                 </Button>
                 <Button
                   variant="secondary"
@@ -283,7 +291,7 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
                 size="sm"
                 href={`/app?command=${encodeURIComponent(suggestedCommand(skill))}`}
               >
-                Try this skill
+                Run in chat
               </Button>
             )}
           </>
@@ -319,58 +327,47 @@ export function TeachSuccess({ result }: { result: UploadVideoResponse }) {
   const acceptedSkills = skills.filter((skill) => skill.status === "accepted");
 
   return (
-    <Card elevated className="flex flex-col gap-6 p-8">
-      <div className="flex flex-col items-center gap-4 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
-          <IconCheck className="h-6 w-6" />
-        </span>
-        <p className="text-caption font-medium text-ink-muted">
-          {fromDescription ? "Described skill" : "Demonstration learned"}
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <p className="text-small font-medium text-ink-secondary">
+          {fromDescription ? "From your description" : "Learned from your recording"}
         </p>
-        <h2 className="text-body-lg font-semibold text-ink">
+        <h2 className="font-heading text-[clamp(1.5rem,3.2vw,2rem)] font-bold leading-[1.1] tracking-[-0.03em] text-ink">
           {analysis.goal || "CopyCat understood your workflow"}
         </h2>
         <p className="max-w-xl text-small text-ink-secondary">
           {fromDescription
-            ? "CopyCat turned your description into a draft skill. Review the steps below — CopyCat can only run skills you accept."
-            : `CopyCat watched your demonstration (${frames_extracted} ${
+            ? "CopyCat turned your description into a draft skill. CopyCat can only run skills you accept."
+            : `CopyCat watched your recording (${frames_extracted} ${
                 frames_extracted === 1 ? "moment" : "moments"
-              } examined) and broke it down into the steps that make up the workflow. Review each skill below — CopyCat can only run skills you accept.`}
+              } examined) and broke it into steps. CopyCat can only run skills you accept.`}
         </p>
         {privacy_filter_applied && (
-          <p
-            className="max-w-xl rounded-md border border-line bg-surface px-4 py-3 text-small text-ink-secondary"
-            role="status"
-          >
-            🔒 {PRIVACY_STATUS_MESSAGE}
+          <p className="max-w-xl text-small text-ink-secondary" role="status">
+            {PRIVACY_STATUS_MESSAGE}
           </p>
         )}
       </div>
 
       {skills.length > 0 ? (
-        <div className="flex flex-col gap-3">
-          <h3 className="text-caption font-medium text-ink-muted">
-            Candidate skills — review before use
-          </h3>
-          <ul className="flex flex-col gap-3">
-            {skills.map((skill) => (
-              <SkillReviewCard
-                key={skill.id}
-                skill={skill}
-                onUpdate={updateSkill}
-              />
-            ))}
-          </ul>
-        </div>
+        <ul className="divide-y divide-line border-y border-line">
+          {skills.map((skill) => (
+            <SkillReviewCard
+              key={skill.id}
+              skill={skill}
+              onUpdate={updateSkill}
+            />
+          ))}
+        </ul>
       ) : (
-        <p className="rounded-md border border-line bg-surface p-4 text-small text-ink-secondary">
-          CopyCat couldn&rsquo;t identify a complete multi-step workflow.
-          Try describing the full sequence — including the decisions in
-          between — or upload a recording.
+        <p className="border-y border-dashed border-line py-8 text-small text-ink-secondary">
+          CopyCat couldn&rsquo;t identify a complete multi-step workflow. Try
+          describing the full sequence, including the decisions in between, or
+          upload a recording.
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-3 border-t border-line pt-6">
+      <div className="flex flex-wrap items-center gap-3">
         {acceptedSkills.length > 0 && (
           <Button
             size="sm"
@@ -382,10 +379,10 @@ export function TeachSuccess({ result }: { result: UploadVideoResponse }) {
         <Button variant="secondary" size="sm" href="/app/teach">
           Teach another workflow
         </Button>
-        <Button variant="secondary" size="sm" href="/app">
-          Go to dashboard
+        <Button variant="secondary" size="sm" href="/app/skills">
+          See all skills
         </Button>
       </div>
-    </Card>
+    </div>
   );
 }

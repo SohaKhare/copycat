@@ -23,7 +23,7 @@ export default function TeachPage() {
     <PageContainer>
       <Link
         href="/app/skills"
-        className="mb-3 inline-block text-small font-medium text-ink-secondary hover:text-ink"
+        className="mb-4 inline-block text-small font-medium text-ink-secondary transition-colors hover:text-ink"
       >
         ← Skills
       </Link>
@@ -32,18 +32,25 @@ export default function TeachPage() {
         description="Show CopyCat a workflow with a screen recording, or describe it by voice or text."
       />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px]">
         <TeachUpload />
 
-        <aside aria-labelledby="teach-tips" className="text-small text-ink-secondary">
-          <h2 id="teach-tips" className="mb-2 text-small font-semibold text-ink">
+        <aside aria-labelledby="teach-tips" className="lg:pt-1">
+          <h2
+            id="teach-tips"
+            className="text-small font-medium text-ink-secondary"
+            style={{ fontFamily: "inherit", letterSpacing: 0, fontWeight: 500 }}
+          >
             For best results
           </h2>
-          <ul className="flex list-disc flex-col gap-1.5 pl-4">
-            {TIPS.map((tip) => (
-              <li key={tip}>{tip}</li>
+          <ol className="mt-3 divide-y divide-line border-y border-line text-small text-ink">
+            {TIPS.map((tip, index) => (
+              <li key={tip} className="grid grid-cols-[1.25rem_1fr] gap-x-2 py-2.5">
+                <span className="font-mono text-caption text-ink-muted">{index + 1}</span>
+                <span>{tip}</span>
+              </li>
             ))}
-          </ul>
+          </ol>
         </aside>
       </div>
     </PageContainer>

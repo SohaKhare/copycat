@@ -48,7 +48,7 @@ export function VoiceComposer({
   }
 
   return (
-    <div className="flex flex-col items-center gap-6">
+    <div className="flex flex-col items-start gap-6">
       <button
         type="button"
         onClick={onToggleRecording}
@@ -56,15 +56,15 @@ export function VoiceComposer({
         aria-label={recording ? "Stop recording" : "Start recording"}
         aria-pressed={recording}
         className={cn(
-          "flex h-28 w-28 items-center justify-center rounded-full bg-accent text-on-accent transition-colors duration-200 hover:bg-accent-hover disabled:opacity-40",
+          "flex h-20 w-20 items-center justify-center rounded-full bg-accent text-on-accent transition-colors duration-200 hover:bg-accent-hover disabled:opacity-40",
           recording && "animate-pulse-ring",
         )}
       >
-        <IconMic className="h-10 w-10" />
+        <IconMic className="h-8 w-8" />
       </button>
 
-      <div aria-live="polite" className="text-center">
-        <p className="font-medium text-ink">
+      <div aria-live="polite">
+        <p className="font-heading text-[1.375rem] font-bold leading-tight tracking-[-0.03em] text-ink">
           {recording ? listenLabel : speakLabel}
         </p>
         <p className="mt-1 text-small text-ink-secondary">
