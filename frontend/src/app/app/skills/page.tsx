@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useChats } from "@/components/app/ChatsProvider";
 import { PageContainer, PageHeader } from "@/components/app/PageHeader";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
@@ -26,18 +25,25 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type Filter = "all" | "review" | "ready";
+type Group = { key: "pending" | "accepted" | "rejected"; title: string; dot: string };
 
-const STATUS: Record<string, { label: string; tone: "success" | "warning" | "neutral" }> = {
-  accepted: { label: "Ready", tone: "success" },
-  pending: { label: "Needs review", tone: "warning" },
-  rejected: { label: "Rejected", tone: "neutral" },
+/** Skills are grouped by what the person has to do: decide, run, or nothing. */
+const GROUPS: Group[] = [
+  { key: "pending", title: "Needs your review", dot: "bg-warning" },
+  { key: "accepted", title: "Ready to run", dot: "bg-success" },
+  { key: "rejected", title: "Rejected", dot: "bg-ink-muted" },
+];
+
+const STATUS_LABEL: Record<string, string> = {
+  accepted: "Ready",
+  pending: "Needs review",
+  rejected: "Rejected",
 };
 
 const ENV_LABEL: Record<string, string> = {
-  macos: "Mac",
-  windows: "Windows",
-  browser: "Browser",
+  macos: "on your Mac",
+  windows: "on Windows",
+  browser: "in the browser",
 };
 
 type SkillStep = { step_number: number; action: string; description: string };
@@ -51,10 +57,19 @@ function parseSteps(raw: Record<string, unknown>[]): SkillStep[] {
   }));
 }
 
-function matchesFilter(skill: SavedSkill, filter: Filter): boolean {
-  if (filter === "review") return skill.status === "pending";
-  if (filter === "ready") return skill.status === "accepted";
-  return true;
+function humanize(action: string): string {
+  const text = action.replace(/_/g, " ").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Step";
+}
+
+function summary(skills: SavedSkill[]): string {
+  const ready = skills.filter((s) => s.status === "accepted").length;
+  const review = skills.filter((s) => s.status === "pending").length;
+  const parts = [];
+  if (ready) parts.push(`${ready} ready to run`);
+  if (review) parts.push(`${review} waiting for your review`);
+  const count = `${skills.length} ${skills.length === 1 ? "skill" : "skills"}.`;
+  return parts.length ? `${count} ${parts.join(", ")}.` : count;
 }
 
 export default function SkillsPage() {
@@ -65,7 +80,6 @@ export default function SkillsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [reload, setReload] = useState(0);
 
@@ -86,25 +100,19 @@ export default function SkillsPage() {
     };
   }, [reload]);
 
-  const counts = useMemo(() => {
-    const all = skills ?? [];
-    return {
-      all: all.length,
-      review: all.filter((s) => s.status === "pending").length,
-      ready: all.filter((s) => s.status === "accepted").length,
-    };
-  }, [skills]);
-
-  const visible = useMemo(() => {
+  const grouped = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return (skills ?? []).filter(
+    const matches = (skills ?? []).filter(
       (skill) =>
-        matchesFilter(skill, filter) &&
-        (!needle ||
-          skill.name.toLowerCase().includes(needle) ||
-          skill.description.toLowerCase().includes(needle)),
+        !needle ||
+        skill.name.toLowerCase().includes(needle) ||
+        skill.description.toLowerCase().includes(needle),
     );
-  }, [skills, filter, query]);
+    return GROUPS.map((group) => ({
+      ...group,
+      skills: matches.filter((skill) => skill.status === group.key),
+    })).filter((group) => group.skills.length > 0);
+  }, [skills, query]);
 
   const act = useCallback(
     async (id: string, action: () => Promise<void>, failure: string) => {
@@ -149,17 +157,11 @@ export default function SkillsPage() {
     router.push(`/app?ask=${encodeURIComponent(skill.name)}`);
   }
 
-  const tabs: { key: Filter; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "review", label: "Needs review" },
-    { key: "ready", label: "Ready" },
-  ];
-
   return (
     <PageContainer>
       <PageHeader
         title="Skills"
-        description="Workflows CopyCat has learned from you."
+        description={skills && skills.length > 0 ? summary(skills) : "Workflows CopyCat has learned from you."}
         action={
           <Button href="/app/teach">
             <IconPlus className="h-4 w-4" />
@@ -191,147 +193,153 @@ export default function SkillsPage() {
 
       {skills !== null && skills.length > 0 && (
         <>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div role="tablist" aria-label="Filter skills" className="flex gap-1">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === tab.key}
-                  onClick={() => setFilter(tab.key)}
-                  className={cn(
-                    "h-8 rounded-md px-3 text-small font-medium transition-colors duration-150",
-                    filter === tab.key
-                      ? "bg-hover text-ink"
-                      : "text-ink-secondary hover:bg-hover hover:text-ink",
-                  )}
-                >
-                  {tab.label}
-                  <span className="ml-1.5 text-ink-muted">{counts[tab.key]}</span>
-                </button>
-              ))}
-            </div>
-            <div className="relative w-full sm:w-64">
-              <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search skills"
-                aria-label="Search skills"
-                className="pl-8"
-              />
-            </div>
+          <div className="relative mb-2 w-full sm:w-72">
+            <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search skills"
+              aria-label="Search skills"
+              className="pl-8"
+            />
           </div>
 
-          {visible.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-line px-4 py-10 text-center text-small text-ink-secondary">
-              No skills match. Try a different filter or search.
+          {grouped.length === 0 ? (
+            <p className="mt-6 border-y border-dashed border-line px-1 py-10 text-small text-ink-secondary">
+              No skills match that search.
             </p>
           ) : (
-            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
-              {visible.map((skill) => {
-                const open = openId === skill.id;
-                const status = STATUS[skill.status] ?? STATUS.rejected;
-                const steps = parseSteps(skill.steps);
-                const busy = busyId === skill.id;
-                return (
-                  <li key={skill.id}>
-                    <button
-                      type="button"
-                      onClick={() => setOpenId(open ? null : skill.id)}
-                      aria-expanded={open}
-                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-hover"
-                    >
-                      <IconChevronRight
-                        className={cn(
-                          "h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150",
-                          open && "rotate-90",
-                        )}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-base font-medium text-ink">
-                          {skill.name}
-                        </span>
-                        <span className="block truncate text-small text-ink-secondary">
-                          {skill.description || "No description"}
-                        </span>
-                      </span>
-                      <Badge>{ENV_LABEL[skill.environment] ?? skill.environment}</Badge>
-                      <Badge tone={status.tone}>{status.label}</Badge>
-                    </button>
+            grouped.map((group) => (
+              <section key={group.key} className="mt-8" aria-labelledby={`group-${group.key}`}>
+                <h2
+                  id={`group-${group.key}`}
+                  className="flex items-center gap-2 text-small font-medium text-ink-secondary"
+                  style={{ fontFamily: "inherit", letterSpacing: 0, fontWeight: 500 }}
+                >
+                  <span className={cn("h-1.5 w-1.5 rounded-full", group.dot)} aria-hidden="true" />
+                  {group.title}
+                  <span className="text-ink-muted">{group.skills.length}</span>
+                </h2>
+                <ul className="mt-2 divide-y divide-line border-y border-line">
+                  {group.skills.map((skill) => {
+                    const open = openId === skill.id;
+                    const steps = parseSteps(skill.steps);
+                    const busy = busyId === skill.id;
+                    const panelId = `skill-${skill.id}`;
+                    return (
+                      <li key={skill.id}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenId(open ? null : skill.id)}
+                          aria-expanded={open}
+                          aria-controls={panelId}
+                          className="group flex w-full items-center gap-4 py-4 text-left"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[17px] font-medium text-ink">
+                              {skill.name}
+                            </span>
+                            <span className="mt-0.5 block truncate text-small text-ink-secondary">
+                              {skill.description || "No description"}
+                            </span>
+                          </span>
+                          <span className="hidden shrink-0 font-mono text-caption text-ink-muted sm:block">
+                            {ENV_LABEL[skill.environment] ?? skill.environment}
+                          </span>
+                          <span className="sr-only">{STATUS_LABEL[skill.status]}</span>
+                          <IconChevronRight
+                            className={cn(
+                              "h-4 w-4 shrink-0 text-ink-muted transition-transform duration-200 group-hover:text-ink",
+                              open && "rotate-90",
+                            )}
+                          />
+                        </button>
 
-                    {open && (
-                      <div className="border-t border-line bg-cream px-4 py-4 pl-11">
-                        <h2 className="text-small font-medium text-ink">
-                          {steps.length} {steps.length === 1 ? "step" : "steps"}
-                        </h2>
-                        {steps.length === 0 ? (
-                          <p className="mt-2 text-small text-ink-muted">
-                            No steps were recorded for this skill.
-                          </p>
-                        ) : (
-                          <ol className="mt-2 flex flex-col gap-1.5">
-                            {steps.map((step) => (
-                              <li key={step.step_number} className="flex gap-3 text-small">
-                                <span className="w-5 shrink-0 text-right tabular-nums text-ink-muted">
-                                  {step.step_number}
-                                </span>
-                                <span className="text-ink-secondary">
-                                  <span className="font-medium text-ink">
-                                    {step.action || "Step"}
-                                  </span>
-                                  {step.description ? `: ${step.description}` : ""}
-                                </span>
-                              </li>
-                            ))}
-                          </ol>
-                        )}
+                        <div
+                          id={panelId}
+                          inert={!open}
+                          className={cn(
+                            "grid transition-[grid-template-rows] duration-200 ease-out",
+                            open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+                          )}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="pb-6 pt-1">
+                              <h3 className="text-small font-medium text-ink-secondary">
+                                {steps.length === 0
+                                  ? "No steps were recorded for this skill."
+                                  : `${steps.length} ${steps.length === 1 ? "step" : "steps"} it learned`}
+                              </h3>
+                              {steps.length > 0 && (
+                                <ol className="mt-3 space-y-2.5">
+                                  {steps.map((step) => (
+                                    <li
+                                      key={step.step_number}
+                                      className="grid grid-cols-[1.5rem_1fr] items-baseline gap-x-3"
+                                    >
+                                      <span className="text-right font-mono text-caption text-ink-muted">
+                                        {step.step_number}
+                                      </span>
+                                      <span className="text-[15px] text-ink">
+                                        {step.description || humanize(step.action)}
+                                        {step.description && step.action && (
+                                          <span className="ml-2 font-mono text-caption text-ink-muted">
+                                            {step.action}
+                                          </span>
+                                        )}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ol>
+                              )}
 
-                        <div className="mt-4 flex flex-wrap gap-2">
-                          {skill.status === "pending" && (
-                            <>
-                              <Button
-                                size="sm"
-                                disabled={busy}
-                                onClick={() =>
-                                  void setStatus(skill.id, acceptSkill, "Couldn’t accept that skill.")
-                                }
-                              >
-                                Accept
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                disabled={busy}
-                                onClick={() =>
-                                  void setStatus(skill.id, rejectSkill, "Couldn’t reject that skill.")
-                                }
-                              >
-                                Reject
-                              </Button>
-                            </>
-                          )}
-                          {skill.status === "accepted" && (
-                            <Button size="sm" onClick={() => runInChat(skill)}>
-                              Run in chat
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            disabled={busy}
-                            onClick={() => onDelete(skill)}
-                          >
-                            Delete
-                          </Button>
+                              <div className="mt-5 flex flex-wrap gap-2">
+                                {skill.status === "pending" && (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void setStatus(skill.id, acceptSkill, "Couldn’t accept that skill.")
+                                      }
+                                    >
+                                      Accept
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void setStatus(skill.id, rejectSkill, "Couldn’t reject that skill.")
+                                      }
+                                    >
+                                      Reject
+                                    </Button>
+                                  </>
+                                )}
+                                {skill.status === "accepted" && (
+                                  <Button size="sm" onClick={() => runInChat(skill)}>
+                                    Run in chat
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  disabled={busy}
+                                  onClick={() => onDelete(skill)}
+                                >
+                                  Delete
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))
           )}
         </>
       )}
