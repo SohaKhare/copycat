@@ -78,6 +78,33 @@ export default function Home() {
         </section>
 
         <section
+          aria-labelledby="watch"
+          className="grid gap-10 border-t border-line py-14 md:grid-cols-[1fr_2fr] md:py-20"
+        >
+          <div>
+            <h2 id="watch" data-reveal-lines className="max-w-[12ch] text-[clamp(1.75rem,3.6vw,2.5rem)] leading-[1.05] text-ink">
+              Watch it do a chore.
+            </h2>
+            <p data-reveal className="mt-4 max-w-sm text-[16px] leading-6 text-ink-secondary">
+              Recorded in the real app, not a mock-up: describe the chore, check
+              the plan, run it, and undo it from Activity.
+            </p>
+          </div>
+          <video
+            data-reveal
+            className="aspect-video w-full self-start rounded-xl border border-line bg-surface"
+            controls
+            playsInline
+            muted
+            preload="none"
+            poster="/demo/copycat-demo-poster.jpg"
+            aria-label="CopyCat sorting PDFs into folders: describe the chore, review the plan, run it, then undo it from Activity"
+          >
+            <source src="/demo/copycat-demo.mp4" type="video/mp4" />
+          </video>
+        </section>
+
+        <section
           aria-labelledby="safe"
           className="grid gap-10 border-t border-line py-14 md:grid-cols-[1fr_2fr] md:py-20"
         >
