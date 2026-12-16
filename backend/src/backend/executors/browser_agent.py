@@ -146,6 +146,7 @@ def build_browser_agent(
     *,
     model_name: str | None = None,
     allowed_tools: set[str] | None = None,
+    policy_provider=None,
 ) -> tuple[LlmAgent, McpToolset]:
     toolset = build_browser_toolset()
     agent = LlmAgent(
@@ -153,6 +154,6 @@ def build_browser_agent(
         model=_build_model(model_name),
         instruction=INSTRUCTION,
         tools=[toolset, set_clipboard],
-        before_tool_callback=make_permission_gate(allowed_tools),
+        before_tool_callback=make_permission_gate(allowed_tools, policy_provider),
     )
     return agent, toolset

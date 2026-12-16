@@ -11,6 +11,7 @@ sensitive-action keywords and block them before they run.
 
 from typing import Any
 
+from backend.executors.browser_policy import check_call
 from backend.logging_setup import log
 
 ALWAYS_CONFIRM_KEYWORDS = (
@@ -26,13 +27,16 @@ ALWAYS_CONFIRM_KEYWORDS = (
 )
 
 
-def make_permission_gate(allowed_tools: set[str] | None = None):
+def make_permission_gate(allowed_tools: set[str] | None = None, policy_provider=None):
     """
     Returns a `before_tool_callback` for LlmAgent.
 
     allowed_tools: if given, any MCP tool name not in this set is blocked
     outright. If None, all tools are allowed except the always-confirm
     keywords below.
+
+    policy_provider: callable returning the current run's RunPolicy (sites the
+    run may open). It is a callable because the agent outlives any one run.
     """
 
     async def gate(tool, args: dict[str, Any], tool_context):
@@ -51,6 +55,11 @@ def make_permission_gate(allowed_tools: set[str] | None = None):
                     "approve this capability first."
                 )
             }
+
+        refusal = check_call(name, args, policy_provider() if policy_provider else None)
+        if refusal:
+            log.warning("[copycat.browser] blocked tool=%r reason=policy args=%s", name, args)
+            return {"error": refusal}
 
         # Only scan the tool name and the human-facing target, not JS
         # payloads — "send-button" in a ChatGPT evaluate was blocking

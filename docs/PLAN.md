@@ -63,6 +63,22 @@ Today the Windows path is hardcoded (`D:\hackathons\gemini-hackdays\Workspace`) 
 
 Out of scope for now: marketplace/sharing of skills (privacy risk), scheduled/triggered runs (consider after D — this is where n8n-style triggers would matter).
 
+## 5b. Next up (from the Dec 2026 research pass)
+
+Ordered by risk and payoff. Status is updated as each lands.
+
+| # | Item | Why (source) | Status |
+| --- | --- | --- | --- |
+| 1 | **Browser skill safety**: domain limits per run, action checks, then a step preview and confirm for browser skills | Pages can hijack a browser agent mid-task; the defence is deterministic limits, not a smarter model ([BrowseSafe](https://arxiv.org/html/2511.20597v1), [WebTrap](https://arxiv.org/pdf/2605.08310), [Anthropic](https://www.anthropic.com/research/prompt-injection-defenses)) | In progress: domain limits + action checks (v1); preview/confirm next |
+| 2 | **Success criteria per skill**: each skill states what "done" looks like and the run checks it (browser skills get the equivalent of file verification) | Skills as contracts with explicit assumptions and success criteria ([ContractSkill](https://arxiv.org/abs/2604.13318), [WebXSkill](https://www.microsoft.com/en-us/research/publication/webxskill-skill-learning-for-autonomous-web-agents/)) | Not started |
+| 3 | **Failure repair**: when a run fails, offer to re-teach just the failing step instead of showing "Failed" | Self-healing record/replay ([OpenAdapt](https://github.com/OpenAdaptAI/OpenAdapt)) | Not started |
+| 4 | **Voice eval harness**: interruption and tool-call cases, drop buffered audio on barge-in | Voice agents trail text agents; test turn-taking explicitly ([τ-Voice](https://arxiv.org/html/2604.04847v1)) | Not started (live retest still pending) |
+| 5 | **Skill import/export in SKILL.md format** | Portable skills; catalogs like [Browse.sh](https://browserbase.com/blog/browse.sh) | Not started |
+| 6 | **Cross-site skills**: avoid skills tied to one page layout | [PolySkill](https://arxiv.org/html/2510.15863v1) | Idea |
+| 7 | **Richer capture**: click/keystroke events alongside video; action inference between frames | [Watch & Learn](https://research.google/pubs/watch-and-learn-learning-to-use-computers-from-online-videos-2/), [ShowUI-Aloha](https://arxiv.org/html/2601.07181) | Idea (see phase F) |
+
+Also still open: a form-fill skill type (phase E), Sarvam voice, voice only works from the desktop CLI, and the unverified UI states (upload progress, mic states, chat "Working on it", Activity across several dates).
+
 ## 6. Risks
 
 - **Non-determinism / safety** of LLM-driven browsing → permission gate, confirmations, verification (D).

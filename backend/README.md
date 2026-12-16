@@ -73,6 +73,7 @@ executors/router.py      plan.environment → windows | macos | browser (OS must
 workspace.py             user-chosen workspace folder (saved setting → COPYCAT_WORKSPACE → ~/CopyCatWorkspace)
 executors/windows.py     sandboxed file ops (find/create/rename folder, find/move/copy/rename file, move every file matching a pattern, zip, delete-to-trash, verify_exists)
 ai/skill_check.py        teach-time check of file skills against the real verbs; one repair attempt, then review-screen warnings
+executors/browser_policy.py  per-run limits for browser skills: only sites the skill/request names, http(s) only, no file uploads (`BROWSER_DOMAIN_POLICY=enforce|warn|off`)
 ai/plan_preview.py       which steps change files; read-only preflight warnings (missing source, outside workspace)
 voice/confirmation.py    spoken go-ahead for voice commands that change files
 voice/turn_guard.py      catches turns where the live model talks instead of calling a tool

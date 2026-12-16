@@ -18,6 +18,7 @@ from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 from google.genai import types
 
 from backend.executors.browser_agent import build_browser_agent
+from backend.executors.browser_policy import RunPolicy
 from backend.logging_setup import log
 from backend.models.execution import ExecutionPlan, ExecutionResult
 
@@ -122,6 +123,7 @@ class BrowserExecutionSession:
         self._browser_toolset: McpToolset | None = None
         self._mcp_connected = False
         self._needs_fresh_conversation = False
+        self._policy: RunPolicy | None = None
 
     def prewarm(self) -> None:
         log.info("[%s] prewarm requested", _BROWSER_LOG)
@@ -150,6 +152,8 @@ class BrowserExecutionSession:
         )
 
         try:
+            self._policy = RunPolicy.for_goal(plan.goal)
+            log.info("[%s] sites this run may open: %s", _BROWSER_LOG, sorted(self._policy.allowed))
             final_text = self._run_goal(plan.goal, new_conversation=new_conversation)
             elapsed_ms = (time.monotonic() - started) * 1000
             log.info(
@@ -290,7 +294,7 @@ class BrowserExecutionSession:
 
         if self._runner is None:
             log.info("[%s] building ADK agent + Playwright MCP toolset", _BROWSER_LOG)
-            agent, toolset = build_browser_agent()
+            agent, toolset = build_browser_agent(policy_provider=lambda: self._policy)
             self._browser_toolset = toolset
             self._runner = InMemoryRunner(
                 agent=agent,
