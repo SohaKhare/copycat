@@ -109,7 +109,7 @@ The main pattern is a list separated by 1px lines, with no box around it:
 - **Empty state.** One sentence of what this is, one primary action.
 - **Loading.** Skeleton rows for lists. In chat, "Working on it" with an indeterminate sweep line.
 - **Error.** Inline banner: what happened, what to try, a Retry button. No raw status codes in the UI.
-- **Cat mark.** `Orb` in `components/ui/Brand.tsx` is a flat cat-head silhouette in `--accent`. It is currently unused in the app. The wordmark is plain text "CopyCat" in Bricolage, bold, with no logo tile.
+- **Cat mark.** `Orb` in `components/ui/Brand.tsx` is a flat cat-head silhouette in `--accent`. It marks CopyCat's replies in chat and the finished state of the landing demo. The wordmark is plain text "CopyCat" in Bricolage, bold, with no logo tile.
 
 ## 8. Motion
 

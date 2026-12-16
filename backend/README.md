@@ -75,6 +75,7 @@ executors/windows.py     sandboxed file ops (find/create/rename folder, find/mov
 ai/plan_preview.py       which steps change files; read-only preflight warnings (missing source, outside workspace)
 voice/confirmation.py    spoken go-ahead for voice commands that change files
 voice/turn_guard.py      catches turns where the live model talks instead of calling a tool
+executors/fileops.py     shared file verbs, undo journal; trash older than 30 days is purged at startup
 pending_runs.py          previewed plans waiting for Run (in memory, single-use, expiring)
 evals/                   fixed task suite (20 tasks: real work, undo-restores-start, refused-and-unchanged safety tasks)
 executors/fileops.py     shared by macOS/Windows: new verbs, per-step verification, undo journal, stop-at-first-failure runner

@@ -20,6 +20,7 @@ workspace-local ``.copycat-trash`` folder, which is what makes it undoable.
 from __future__ import annotations
 
 import shutil
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -29,6 +30,10 @@ from backend.models.execution import ExecutionPlan, ExecutionResult
 from backend.workspace import get_workspace
 
 TRASH_DIR = ".copycat-trash"
+
+# Trashed items older than this are deleted for good, so the trash cannot grow
+# forever. An undo of a run older than this reports the item as already gone.
+TRASH_MAX_AGE_DAYS = 30
 
 NEW_VERBS = {"copy_file", "rename_file", "delete_to_trash", "zip_folder"}
 
@@ -222,6 +227,33 @@ def _inside_workspace(value: str) -> Path:
     if path != workspace and workspace not in path.parents:
         raise ValueError("Undo target is outside the workspace.")
     return path
+
+
+def purge_trash(max_age_days: int = TRASH_MAX_AGE_DAYS, *, now: float | None = None) -> int:
+    """Permanently remove trash slots older than ``max_age_days``. Returns how many.
+
+    Only direct children of the workspace trash folder are touched, and only
+    real directories (a symlink is unlinked, never followed). Never raises: a
+    slot that cannot be removed is skipped and tried again next time.
+    """
+
+    trash_root = get_workspace() / TRASH_DIR
+    if not trash_root.is_dir() or trash_root.is_symlink():
+        return 0
+    cutoff = (time.time() if now is None else now) - max_age_days * 86400
+    removed = 0
+    for slot in trash_root.iterdir():
+        try:
+            if slot.lstat().st_mtime >= cutoff:
+                continue
+            if slot.is_symlink() or slot.is_file():
+                slot.unlink()
+            else:
+                shutil.rmtree(slot)
+            removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 def _drop_empty_trash_slot(folder: Path) -> None:

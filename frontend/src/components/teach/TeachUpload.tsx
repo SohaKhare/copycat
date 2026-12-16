@@ -26,6 +26,13 @@ import { cn } from "@/lib/utils";
  * video/* and non-empty. No size limit is invented.
  */
 
+const TIPS = [
+  "Start with the task already prepared.",
+  "Show it in a recording, or describe the steps out loud.",
+  "Include the important decisions and steps.",
+  "Skip unrelated actions.",
+];
+
 type TeachMode = "video" | "voice";
 type TeachPhase = "default" | "file-selected" | "uploading" | "success" | "error";
 
@@ -156,39 +163,59 @@ export function TeachUpload() {
     );
 
   return (
-    <div className="flex flex-col gap-6">
-      {showModeSwitch && (
-        <div
-          role="tablist"
-          aria-label="How to teach CopyCat"
-          className="flex gap-5 border-b border-line text-small"
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px]">
+      <div className="flex flex-col gap-6">
+        {showModeSwitch && (
+          <div
+            role="tablist"
+            aria-label="How to teach CopyCat"
+            className="flex gap-5 border-b border-line text-small"
+          >
+            {(
+              [
+                { key: "video", label: "Screen recording", Icon: IconVideo },
+                { key: "voice", label: "Voice or text", Icon: IconMic },
+              ] as const
+            ).map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={mode === key}
+                onClick={() => setMode(key)}
+                className={cn(
+                  "-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 font-medium transition-colors duration-150",
+                  mode === key
+                    ? "border-accent text-ink"
+                    : "border-transparent text-ink-secondary hover:text-ink",
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {body}
+      </div>
+
+      <aside aria-labelledby="teach-tips" className="lg:pt-1">
+        <h2
+          id="teach-tips"
+          className="text-small font-medium text-ink-secondary"
+          style={{ fontFamily: "inherit", letterSpacing: 0, fontWeight: 500 }}
         >
-          {(
-            [
-              { key: "video", label: "Screen recording", Icon: IconVideo },
-              { key: "voice", label: "Voice or text", Icon: IconMic },
-            ] as const
-          ).map(({ key, label, Icon }) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={mode === key}
-              onClick={() => setMode(key)}
-              className={cn(
-                "-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 font-medium transition-colors duration-150",
-                mode === key
-                  ? "border-accent text-ink"
-                  : "border-transparent text-ink-secondary hover:text-ink",
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
+          For best results
+        </h2>
+        <ol className="mt-3 divide-y divide-line border-y border-line text-small text-ink">
+          {TIPS.map((tip, index) => (
+            <li key={tip} className="grid grid-cols-[1.25rem_1fr] gap-x-2 py-2.5">
+              <span className="font-mono text-caption text-ink-muted">{index + 1}</span>
+              <span>{tip}</span>
+            </li>
           ))}
-        </div>
-      )}
-      {body}
+        </ol>
+      </aside>
     </div>
   );
 }

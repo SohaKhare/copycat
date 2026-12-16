@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from google.genai.errors import ClientError, ServerError
 
 from backend.auth import User, current_user
+from backend.executors.fileops import purge_trash
 from backend.logging_setup import log
 from backend import pending_runs
 from backend.ai import plan_preview
@@ -147,6 +148,17 @@ async def _log_unhandled_exception(request: Request, exc: Exception):
         status_code=500,
         content={"detail": "Internal server error - see log.txt."},
     )
+
+
+@app.on_event("startup")
+async def startup_purge_trash() -> None:
+    try:
+        removed = await to_thread(purge_trash)
+    except Exception:  # housekeeping must never stop the API from starting
+        log.exception("trash purge failed")
+        return
+    if removed:
+        log.info("purged %d expired item(s) from the workspace trash", removed)
 
 
 @app.on_event("startup")
