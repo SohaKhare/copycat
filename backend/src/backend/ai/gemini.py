@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from PIL import Image
 
 from backend.ai.gemini_client import call_gemini
+from backend.ai.skill_check import teach_note
 from backend.ai.environment import environment_choices, normalize_environment
 from backend.models.learning import LearningResult
 
@@ -123,7 +124,7 @@ Return one candidate skill for the main demonstrated task.
 """
 
     schema_value, choices_text = environment_choices()
-    prompt = prompt.replace("__ENVIRONMENT_CHOICES__", choices_text).replace(
+    prompt = prompt.replace("__ENVIRONMENT_CHOICES__", choices_text + teach_note()).replace(
         "__ENVIRONMENT_SCHEMA__", schema_value
     )
 
@@ -176,7 +177,7 @@ IMPORTANT RULES:
 - Assign confidence based on how clearly the description specifies the task.
 
 {choices_text}
-
+{teach_note()}
 Return ONLY valid JSON.
 
 Use exactly this structure:

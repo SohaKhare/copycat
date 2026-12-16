@@ -245,3 +245,137 @@ def test_undoing_a_trash_step_leaves_no_empty_trash_slot(run, workspace):
     fileops.undo_steps(result.details["steps"])
     assert (workspace / "x.txt").read_text() == "x"
     assert not any((workspace / fileops.TRASH_DIR).iterdir())
+
+
+# --- move_matching_files ---------------------------------------------------
+
+
+def _bulk(pattern, source="Downloads", dest="Study/OS"):
+    return [
+        ("create_folder", {"folder_path": dest}),
+        ("move_matching_files", {"source_folder": source, "pattern": pattern, "destination_folder": dest}),
+    ]
+
+
+def test_move_matching_files_moves_only_matches_and_ignores_case(run, workspace):
+    _file(workspace, "Downloads/os-notes.pdf")
+    _file(workspace, "Downloads/OS-lecture.PDF")
+    _file(workspace, "Downloads/networks.pdf")
+    _file(workspace, "Downloads/os-notes.txt")
+
+    result = run(_bulk("os*.pdf"))
+
+    assert result.success
+    assert sorted(p.name for p in (workspace / "Study/OS").iterdir()) == ["OS-lecture.PDF", "os-notes.pdf"]
+    assert (workspace / "Downloads/networks.pdf").exists()
+    assert (workspace / "Downloads/os-notes.txt").exists()
+    step = result.details["steps"][-1]
+    assert step["verified"] is True and step["result"]["count"] == 2
+
+
+def test_move_matching_files_does_not_recurse_or_touch_hidden_files(run, workspace):
+    _file(workspace, "Downloads/a.pdf")
+    _file(workspace, "Downloads/Nested/b.pdf")
+    _file(workspace, "Downloads/.hidden.pdf")
+
+    assert run(_bulk("*.pdf")).success
+
+    assert (workspace / "Study/OS/a.pdf").exists()
+    assert (workspace / "Downloads/Nested/b.pdf").exists()
+    assert (workspace / "Downloads/.hidden.pdf").exists()
+
+
+def test_move_matching_files_never_overwrites(run, workspace):
+    _file(workspace, "Downloads/a.pdf", "new")
+    _file(workspace, "Study/OS/a.pdf", "old")
+    _file(workspace, "Downloads/b.pdf")
+
+    result = run([("move_matching_files", {
+        "source_folder": "Downloads", "pattern": "*.pdf", "destination_folder": "Study/OS"})])
+
+    assert result.success
+    assert (workspace / "Study/OS/a.pdf").read_text() == "old"
+    assert (workspace / "Downloads/a.pdf").read_text() == "new"
+    assert (workspace / "Study/OS/b.pdf").exists()
+    skipped = result.details["steps"][0]["result"]["skipped"]
+    assert [s["name"] for s in skipped] == ["a.pdf"]
+
+
+def test_move_matching_files_with_no_match_succeeds_and_changes_nothing(run, workspace):
+    _file(workspace, "Downloads/a.txt")
+
+    result = run(_bulk("*.pdf"))
+
+    assert result.success
+    assert result.details["steps"][-1]["result"]["count"] == 0
+    assert result.details["steps"][-1].get("undo") is None
+
+
+@pytest.mark.parametrize("pattern", ["../*.pdf", "sub/*.pdf", "..", "a\\*.pdf", ""])
+def test_move_matching_files_rejects_patterns_with_folders(run, workspace, pattern):
+    _file(workspace, "Downloads/a.pdf")
+    (workspace / "Study").mkdir()
+
+    result = run([("move_matching_files", {
+        "source_folder": "Downloads", "pattern": pattern, "destination_folder": "Study"})])
+
+    assert not result.success
+    assert (workspace / "Downloads/a.pdf").exists()
+
+
+def test_move_matching_files_stays_inside_the_workspace(run, workspace, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "x.pdf").write_text("x")
+    (workspace / "Study").mkdir()
+
+    result = run([("move_matching_files", {
+        "source_folder": str(outside), "pattern": "*.pdf", "destination_folder": "Study"})])
+
+    assert not result.success
+    assert (outside / "x.pdf").exists()
+
+
+def test_move_matching_files_refuses_a_huge_match_without_moving_anything(run, workspace, monkeypatch):
+    monkeypatch.setattr(fileops, "MAX_MATCHES", 2)
+    for name in ("a", "b", "c"):
+        _file(workspace, f"Downloads/{name}.pdf")
+
+    result = run(_bulk("*.pdf"))
+
+    assert not result.success
+    assert len(list((workspace / "Downloads").iterdir())) == 3
+
+
+def test_move_matching_files_is_undoable(run, workspace):
+    _file(workspace, "Downloads/a.pdf", "A")
+    _file(workspace, "Downloads/b.pdf", "B")
+    result = run(_bulk("*.pdf"))
+    steps = result.details["steps"]
+
+    outcomes = fileops.undo_steps(steps)
+
+    assert all(o["ok"] for o in outcomes), outcomes
+    assert (workspace / "Downloads/a.pdf").read_text() == "A"
+    assert (workspace / "Downloads/b.pdf").read_text() == "B"
+    # The run also made Study/OS, so undoing the run takes that folder away again.
+    assert not (workspace / "Study/OS").exists()
+
+
+def test_undo_of_a_bulk_move_reports_what_it_could_not_restore(run, workspace):
+    _file(workspace, "Downloads/a.pdf")
+    _file(workspace, "Downloads/b.pdf")
+    steps = run(_bulk("*.pdf")).details["steps"]
+    (workspace / "Study/OS/a.pdf").unlink()
+
+    outcome = fileops.apply_undo(steps[-1]["undo"])
+
+    assert outcome["ok"] is False
+    assert "Restored 1" in outcome["reason"]
+    assert (workspace / "Downloads/b.pdf").exists()
+
+
+def test_undo_of_a_bulk_move_refuses_paths_outside_the_workspace(workspace, tmp_path):
+    entry = {"op": "move_many", "moves": [{"from": str(tmp_path / "x"), "to": str(workspace / "y")}]}
+
+    assert fileops.apply_undo(entry)["ok"] is False

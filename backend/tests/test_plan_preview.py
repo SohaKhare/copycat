@@ -131,3 +131,23 @@ def test_a_sibling_of_a_created_folder_is_still_flagged(workspace):
         ("zip_folder", {"folder_path": "Other"}),
     ])
     assert [i["message"] for i in pp.preflight(p)] == ["Other doesn't exist yet."]
+
+
+def test_preview_warns_when_a_pattern_matches_nothing(workspace):
+    from backend.ai import plan_preview
+    from backend.models.execution import ExecutionPlan, ExecutionPlanStep
+
+    (workspace / "Downloads").mkdir()
+    (workspace / "Downloads" / "notes.txt").write_text("x")
+    (workspace / "Study").mkdir()
+    plan = ExecutionPlan(
+        skill_id="s", skill_name="t", environment="macos", goal="g", parameters=[],
+        steps=[ExecutionPlanStep(step_number=1, action="move_matching_files", description="d", parameters={
+            "source_folder": "Downloads", "pattern": "*.pdf", "destination_folder": "Study"})],
+    )
+
+    described = plan_preview.describe(plan)
+
+    assert described["changes_files"] is True
+    assert described["steps"][0]["changes"] is True
+    assert any("match" in w["message"] for w in described["warnings"])

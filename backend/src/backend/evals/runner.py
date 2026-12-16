@@ -113,7 +113,7 @@ def run_task(task: Task, root: Path) -> TaskOutcome:
                 problems.append(f"{rel} should be gone")
         for step in result.details.get("steps", []):
             if step["action"] in {"move_file", "copy_file", "rename_file", "rename_folder",
-                                  "zip_folder", "delete_to_trash", "create_folder"} and step.get("verified") is not True:
+                                  "zip_folder", "delete_to_trash", "create_folder", "move_matching_files"} and step.get("verified") is not True:
                 problems.append(f"step {step['step_number']} ({step['action']}) was not verified")
 
     # Whatever happened, undoing the run must restore the starting state.

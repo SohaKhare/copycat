@@ -30,6 +30,10 @@ function target(step: PlanPreviewStep): string | null {
       return p.source_path && p.destination_folder
         ? `${p.source_path} → ${p.destination_folder}`
         : null;
+    case "move_matching_files":
+      return p.source_folder && p.pattern && p.destination_folder
+        ? `${p.source_folder}/${p.pattern} → ${p.destination_folder}`
+        : null;
     case "rename_file":
       return p.file_path && p.new_name ? `${p.file_path} → ${p.new_name}` : null;
     case "rename_folder":

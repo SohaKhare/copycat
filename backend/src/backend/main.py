@@ -33,6 +33,7 @@ from backend.voice.command_bridge import (
 from backend.voice.live_agent import VoiceSession
 
 from backend.ai.gemini import analyze_description, analyze_frames, test_gemini
+from backend.ai.skill_check import repair_skills
 from backend.ai import chat_memory
 from backend.ai.skill_resolver import resolve_skills
 from backend.ai.voice import (
@@ -238,6 +239,7 @@ async def upload_video(
         )
 
         analysis = await to_thread(analyze_frames, frames)
+        step_warnings = await to_thread(repair_skills, analysis.candidate_skills)
 
         saved_skills = []
 
@@ -305,6 +307,7 @@ async def upload_video(
         "privacy_regions_redacted": privacy_result.regions_redacted,
         "analysis": analysis,
         "saved_skills": saved_skills,
+        "step_warnings": step_warnings,
     }
 
 
@@ -385,6 +388,7 @@ def teach_skill_from_description(
 
     try:
         analysis = analyze_description(description)
+        step_warnings = repair_skills(analysis.candidate_skills)
         saved_skills = _persist_candidate_skills(analysis, user.id)
     except ValueError as error:
         log.warning("/teach-skill rejected: %s", error)
@@ -425,6 +429,7 @@ def teach_skill_from_description(
         "privacy_regions_redacted": 0,
         "analysis": analysis,
         "saved_skills": saved_skills,
+        "step_warnings": step_warnings,
     }
 
 

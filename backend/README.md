@@ -71,7 +71,8 @@ video/processor.py       OpenCV: one frame per second
 video/privacy.py         RapidOCR + regex detection, black-box redaction written to frames/<id>/redacted/
 executors/router.py      plan.environment → windows | macos | browser (OS must match for non-browser)
 workspace.py             user-chosen workspace folder (saved setting → COPYCAT_WORKSPACE → ~/CopyCatWorkspace)
-executors/windows.py     sandboxed file ops (find/create/rename folder, find/move/copy/rename file, zip, delete-to-trash, verify_exists)
+executors/windows.py     sandboxed file ops (find/create/rename folder, find/move/copy/rename file, move every file matching a pattern, zip, delete-to-trash, verify_exists)
+ai/skill_check.py        teach-time check of file skills against the real verbs; one repair attempt, then review-screen warnings
 ai/plan_preview.py       which steps change files; read-only preflight warnings (missing source, outside workspace)
 voice/confirmation.py    spoken go-ahead for voice commands that change files
 voice/turn_guard.py      catches turns where the live model talks instead of calling a tool

@@ -66,6 +66,12 @@ export type SavedSkill = {
   created_at?: string;
 };
 
+export type StepWarning = {
+  skill_name: string;
+  step_number: number;
+  message: string;
+};
+
 /** Exact 200 response of POST /upload-video, also used by POST /teach-skill. */
 export type UploadVideoResponse = {
   message: string;
@@ -76,6 +82,8 @@ export type UploadVideoResponse = {
   privacy_regions_redacted?: number;
   analysis: LearningAnalysis;
   saved_skills: SavedSkill[];
+  /** Steps CopyCat can't run as written (teach-time check). Advice, never blocking. */
+  step_warnings?: StepWarning[];
   source?: "video" | "voice" | "text";
   description?: string;
 };

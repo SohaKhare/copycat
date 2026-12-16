@@ -2,7 +2,8 @@
 
 Adds, on top of the per-OS verbs:
 
-* richer verbs: ``copy_file``, ``rename_file``, ``delete_to_trash``, ``zip_folder``
+* richer verbs: ``copy_file``, ``rename_file``, ``delete_to_trash``, ``zip_folder``,
+  and ``move_matching_files`` (one step for "every PDF in this folder")
 * **per-step verification**: after a step runs, check the post-condition on disk
   (the file really is at the destination, the archive really opens, ...). A step
   whose check fails is reported as failed rather than silently trusted.
@@ -19,6 +20,7 @@ workspace-local ``.copycat-trash`` folder, which is what makes it undoable.
 
 from __future__ import annotations
 
+import fnmatch
 import shutil
 import time
 import uuid
@@ -35,7 +37,17 @@ TRASH_DIR = ".copycat-trash"
 # forever. An undo of a run older than this reports the item as already gone.
 TRASH_MAX_AGE_DAYS = 30
 
-NEW_VERBS = {"copy_file", "rename_file", "delete_to_trash", "zip_folder"}
+NEW_VERBS = {
+    "copy_file",
+    "rename_file",
+    "delete_to_trash",
+    "zip_folder",
+    "move_matching_files",
+}
+
+# One step may move at most this many files. Past it the step fails untouched
+# instead of half-doing a very large job; the user can narrow the pattern.
+MAX_MATCHES = 500
 
 SafePath = Callable[[str], Path]
 
@@ -139,11 +151,79 @@ def zip_folder(parameters: dict, safe_path: SafePath) -> dict:
     return {"zipped": True, "archive": str(archive)}
 
 
+def matching_files(folder: Path, pattern: str) -> list[Path]:
+    """Files directly inside ``folder`` whose name matches ``pattern``, sorted.
+
+    The pattern is a filename glob (``*.pdf``, ``os*``), matched without regard
+    to case. It cannot contain folders. Subfolders, hidden files and symlinks
+    are never matched, so nothing is reached outside the folder.
+    """
+
+    if not pattern or pattern in {".", ".."} or "/" in pattern or "\\" in pattern:
+        raise ValueError("pattern must be a file name pattern such as *.pdf, without folders.")
+    wanted = pattern.lower()
+    return sorted(
+        entry
+        for entry in folder.iterdir()
+        if not entry.name.startswith(".")
+        and not entry.is_symlink()
+        and entry.is_file()
+        and fnmatch.fnmatchcase(entry.name.lower(), wanted)
+    )
+
+
+def move_matching_files(parameters: dict, safe_path: SafePath) -> dict:
+    """Move every file in a folder that matches a pattern into another folder.
+
+    Existing files are never overwritten: a name already in the destination is
+    skipped and reported. Finding nothing to move is not an error (the folder
+    may simply be tidy already), so the step succeeds with an empty list.
+    """
+
+    source = safe_path(_need(parameters, "source_folder"))
+    destination = safe_path(_need(parameters, "destination_folder"))
+    pattern = _need(parameters, "pattern")
+
+    if not source.is_dir():
+        raise FileNotFoundError(f"Source folder not found: {parameters['source_folder']}")
+    if not destination.is_dir():
+        raise FileNotFoundError(
+            f"Destination folder not found: {parameters['destination_folder']}"
+        )
+
+    matches = matching_files(source, pattern)
+    if len(matches) > MAX_MATCHES:
+        raise ValueError(
+            f"{len(matches)} files match {pattern}, which is more than the {MAX_MATCHES} "
+            "one step may move. Use a narrower pattern."
+        )
+
+    moved: list[dict] = []
+    skipped: list[dict] = []
+    for file in matches:
+        target = destination / file.name
+        if target.exists():
+            skipped.append({"name": file.name, "reason": "already in the destination"})
+            continue
+        shutil.move(str(file), str(target))
+        moved.append({"source": str(file), "destination": str(target)})
+
+    return {
+        "moved": moved,
+        "skipped": skipped,
+        "count": len(moved),
+        "pattern": pattern,
+        "source_folder": str(source),
+        "destination_folder": str(destination),
+    }
+
+
 _NEW = {
     "copy_file": copy_file,
     "rename_file": rename_file,
     "delete_to_trash": delete_to_trash,
     "zip_folder": zip_folder,
+    "move_matching_files": move_matching_files,
 }
 
 
@@ -175,6 +255,12 @@ def verify_step(action: str, result: dict) -> bool:
     if action == "move_file":
         exists("destination")
         gone("source")
+    elif action == "move_matching_files":
+        for item in result["moved"]:
+            if not Path(item["destination"]).exists():
+                raise VerificationError(f"Expected {Path(item['destination']).name} to be moved, but it is missing.")
+            if Path(item["source"]).exists():
+                raise VerificationError(f"Expected {Path(item['source']).name} to be gone, but it is still there.")
     elif action == "create_folder":
         if not exists("path").is_dir():
             raise VerificationError("Expected a folder, found something else.")
@@ -209,6 +295,13 @@ def undo_for(action: str, result: dict) -> dict | None:
         return {"op": "move", "from": result["new_path"], "to": result["old_path"]}
     if action == "delete_to_trash":
         return {"op": "move", "from": result["trash_path"], "to": result["original"]}
+    if action == "move_matching_files":
+        if not result.get("moved"):
+            return None
+        return {
+            "op": "move_many",
+            "moves": [{"from": m["destination"], "to": m["source"]} for m in result["moved"]],
+        }
     if action == "create_folder" and result.get("created"):
         paths = result.get("created_paths") or [result["path"]]
         return {"op": "rmdir", "path": paths[0], "paths": paths}
@@ -280,6 +373,27 @@ def apply_undo(entry: dict) -> dict:
             shutil.move(str(source), str(target))
             _drop_empty_trash_slot(source.parent)
             return {"ok": True, "restored": str(target)}
+
+        if op == "move_many":
+            restored, problems = [], []
+            for move in reversed(entry.get("moves") or []):
+                source, target = _inside_workspace(move["from"]), _inside_workspace(move["to"])
+                if not source.exists():
+                    problems.append(f"{source.name} is no longer there.")
+                elif target.exists():
+                    problems.append(f"{target.name} already exists.")
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(source), str(target))
+                    restored.append(str(target))
+            if problems:
+                return {
+                    "ok": False,
+                    "reason": f"Restored {len(restored)}; {problems[0]}"
+                    + (f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""),
+                    "restored": restored,
+                }
+            return {"ok": True, "restored": restored}
 
         if op == "rmdir":
             paths = entry.get("paths") or [entry["path"]]

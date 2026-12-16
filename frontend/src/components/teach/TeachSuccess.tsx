@@ -7,6 +7,7 @@ import {
   rejectSkill,
   ApiError,
   type SavedSkill,
+  type StepWarning,
   type UploadVideoResponse,
 } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
@@ -53,9 +54,10 @@ function suggestedCommand(skill: SavedSkill): string {
 type SkillReviewCardProps = {
   skill: SavedSkill;
   onUpdate: (skill: SavedSkill) => void;
+  warnings?: StepWarning[];
 };
 
-function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
+function SkillReviewCard({ skill, onUpdate, warnings = [] }: SkillReviewCardProps) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<"accept" | "reject" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -195,6 +197,12 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
         <p className="text-small font-medium text-ink-secondary">
           Steps it learned
         </p>
+        {warnings.length > 0 && (
+          <p className="max-w-xl text-small text-warning">
+            {warnings.length === 1 ? "One step" : `${warnings.length} steps`} may not run as
+            written. Edit {warnings.length === 1 ? "it" : "them"} before accepting.
+          </p>
+        )}
         <ol className="flex flex-col gap-2.5">
           {(editing ? draftSteps : steps).map((step, index) => (
             <li
@@ -226,6 +234,13 @@ function SkillReviewCard({ skill, onUpdate }: SkillReviewCardProps) {
               ) : (
                 <p className="text-[15px] text-ink">{step.description}</p>
               )}
+              {warnings
+                .filter((w) => w.step_number === step.step_number)
+                .map((w) => (
+                  <p key={w.message} className="mt-1 text-small text-warning" role="status">
+                    {w.message}
+                  </p>
+                ))}
               </div>
             </li>
           ))}
@@ -313,6 +328,7 @@ export function TeachSuccess({ result }: { result: UploadVideoResponse }) {
     frames_extracted,
     saved_skills,
     privacy_filter_applied,
+    step_warnings,
     source,
   } = result;
   const fromDescription = source === "voice" || source === "text";
@@ -356,6 +372,7 @@ export function TeachSuccess({ result }: { result: UploadVideoResponse }) {
               key={skill.id}
               skill={skill}
               onUpdate={updateSkill}
+              warnings={(step_warnings ?? []).filter((w) => w.skill_name === skill.name)}
             />
           ))}
         </ul>

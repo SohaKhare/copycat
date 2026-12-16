@@ -92,8 +92,15 @@ For OS skills, you may ONLY use these actions:
 8. rename_file
 9. delete_to_trash
 10. zip_folder
+11. move_matching_files
 
 DO NOT invent other action names.
+
+You cannot list a folder or loop over files: a plan is a fixed list of steps.
+When the task is about "every" or "all" files of some kind (every PDF, every
+file starting with "os"), use ONE move_matching_files step per group instead of
+inventing steps like "identify the files". find_file and verify_exists only work
+on a single file, never on a folder.
 
 delete_to_trash moves an item into a recoverable trash inside the workspace. It
 never deletes for good, and CopyCat can undo it. Only use it when the user's
@@ -149,6 +156,13 @@ zip_folder:
 {{
     "folder_path": "relative folder path to archive",
     "archive_name": "optional archive file name"
+}}
+
+move_matching_files:
+{{
+    "source_folder": "relative folder to look in (not searched recursively)",
+    "pattern": "file NAME pattern such as *.pdf or os*, no folders in it",
+    "destination_folder": "relative destination folder; it must already exist, so add a create_folder step before this one"
 }}
 
 verify_exists:

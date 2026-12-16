@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from pathlib import PurePosixPath
 
+from backend.executors.fileops import matching_files
 from backend.executors.macos import get_safe_path
 from backend.models.execution import ExecutionPlan
 
@@ -27,6 +28,7 @@ CHANGING = {
     "copy_file",
     "zip_folder",
     "delete_to_trash",
+    "move_matching_files",
 }
 
 # Which parameter must already exist before the step runs.
@@ -40,6 +42,7 @@ _MUST_EXIST = {
     "delete_to_trash": ["path"],
     "move_file": ["source_path", "destination_folder"],
     "copy_file": ["source_path", "destination_folder"],
+    "move_matching_files": ["source_folder", "destination_folder"],
 }
 
 
@@ -113,9 +116,27 @@ def preflight(plan: ExecutionPlan) -> list[dict]:
                 continue
             if not exists and not _will_exist(_norm(value), produced):
                 issues.append({"step_number": step.step_number, "message": f"{value} doesn't exist yet."})
+        if step.action == "move_matching_files":
+            issues.extend(_nothing_to_move(step, produced))
         produced.extend(_produced_by(step))
 
     return issues
+
+
+def _nothing_to_move(step, produced: list[tuple[str, ...]]) -> list[dict]:
+    """Warn when a pattern matches no file right now (read-only look at the folder)."""
+
+    source, pattern = step.parameters.get("source_folder"), step.parameters.get("pattern")
+    if not source or not pattern or _will_exist(_norm(source), produced):
+        return []  # missing values and not-yet-created folders are reported elsewhere
+    try:
+        folder = get_safe_path(source)
+        found = folder.is_dir() and bool(matching_files(folder, pattern))
+    except (ValueError, OSError):
+        return [{"step_number": step.step_number, "message": f"{pattern} isn't a valid file pattern."}]
+    if folder.is_dir() and not found:
+        return [{"step_number": step.step_number, "message": f"No files in {source} match {pattern} right now."}]
+    return []
 
 
 def describe(plan: ExecutionPlan) -> dict:
