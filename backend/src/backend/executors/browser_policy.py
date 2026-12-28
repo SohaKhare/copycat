@@ -87,6 +87,32 @@ def allowed_hosts(text: str) -> set[str]:
     return found
 
 
+def sites_named(text: str) -> list[str]:
+    """The sites a run uses, one display host each, in the order first mentioned.
+
+    Named sites show their main host ("ChatGPT" -> chatgpt.com, not its helper
+    hosts); explicit URLs and domains show as written. Used by the run preview.
+    """
+
+    found: list[tuple[int, str]] = []
+    lowered = text.lower()
+    for name, hosts in SITE_ALIASES.items():
+        if m := re.search(rf"\b{re.escape(name)}\b", lowered):
+            found.append((m.start(), hosts[0]))
+    for m in _URL.finditer(text):
+        if host := _host(m.group()):
+            found.append((m.start(), host))
+    for m in _BARE.finditer(text):
+        found.append((m.start(), m.group().lower()))
+
+    ordered: list[str] = []
+    for _, host in sorted(found):
+        root = ".".join(host.split(".")[-2:])
+        if all(".".join(seen.split(".")[-2:]) != root for seen in ordered):
+            ordered.append(host)
+    return ordered
+
+
 def host_allowed(host: str, allowed: set[str]) -> bool:
     """True if `host` is an allowed site or one of its subdomains."""
 

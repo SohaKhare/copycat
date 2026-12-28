@@ -62,11 +62,14 @@ export function PlanPreviewCard({
   onCancel: () => void;
 }) {
   const warnings = plans.reduce((n, plan) => n + plan.warnings.length, 0);
+  const browserOnly = plans.every((plan) => plan.environment.toLowerCase() === "browser");
 
   return (
     <div className="min-w-0 flex-1">
       <p className="text-base text-ink">
-        Here&apos;s what I&apos;ll do. Nothing has changed yet.
+        {browserOnly
+          ? "Here\u2019s what I\u2019ll do. Nothing has run yet."
+          : "Here\u2019s what I\u2019ll do. Nothing has changed yet."}
       </p>
 
       {plans.map((plan) => (
@@ -81,7 +84,16 @@ export function PlanPreviewCard({
             <Badge>{ENV_LABEL[plan.environment] ?? plan.environment}</Badge>
           </div>
 
-          {plan.environment.toLowerCase() === "browser" ? (
+          {plan.environment.toLowerCase() === "browser" && (plan.sites?.length ?? 0) > 0 && (
+            <div className="border-b border-line px-4 py-2.5">
+              <p className="text-caption text-ink-muted">Will only open</p>
+              <p className="mt-0.5 break-all font-mono text-small text-ink">
+                {plan.sites!.join("  ·  ")}
+              </p>
+            </div>
+          )}
+
+          {plan.environment.toLowerCase() === "browser" && plan.steps.length === 0 ? (
             <p className="px-4 py-3 text-small text-ink-secondary">{plan.goal}</p>
           ) : (
             <ol className="divide-y divide-line">
@@ -111,6 +123,17 @@ export function PlanPreviewCard({
             </ol>
           )}
 
+          {(plan.notes?.length ?? 0) > 0 && (
+            <div className="border-t border-line bg-warning/10 px-4 py-2.5">
+              <p className="text-small font-medium text-warning">Worth knowing</p>
+              <ul className="mt-1 space-y-0.5 text-small text-ink">
+                {plan.notes!.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {plan.warnings.length > 0 && (
             <div className="border-t border-line bg-warning/10 px-4 py-2.5">
               <p className="text-small font-medium text-warning">Heads up</p>
@@ -134,7 +157,9 @@ export function PlanPreviewCard({
           Cancel
         </Button>
         <span className="text-caption text-ink-muted">
-          You can undo this afterwards from Steps.
+          {browserOnly
+            ? "It can\u2019t upload files or open other sites."
+            : "You can undo this afterwards from Steps."}
         </span>
       </div>
     </div>

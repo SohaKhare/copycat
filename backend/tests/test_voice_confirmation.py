@@ -265,3 +265,14 @@ def test_saying_no_cancels_and_runs_nothing(live):
     live.call("run_command", command="make a folder")
     assert "cancelled" in live.call("confirm_pending_run", approve=False)["result"]
     assert live.ran == []
+
+
+def test_spoken_plan_for_a_browser_run_names_sites_and_notes():
+    from backend.voice.confirmation import spoken_plan
+
+    text = spoken_plan([{
+        "skill_name": "Summarise emails", "steps": [], "warnings": [],
+        "sites": ["mail.google.com", "chatgpt.com"],
+        "notes": ["Moves content between mail.google.com and chatgpt.com: what it reads on one site goes to the other."],
+    }])
+    assert "mail.google.com, chatgpt.com" in text and "Heads up" in text and text.endswith("cancel.")

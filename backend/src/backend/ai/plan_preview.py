@@ -13,8 +13,10 @@ it cannot tell is left alone, because a wrong warning is worse than none.
 
 from __future__ import annotations
 
+import re
 from pathlib import PurePosixPath
 
+from backend.executors.browser_policy import sites_named
 from backend.executors.fileops import matching_files
 from backend.executors.macos import get_safe_path
 from backend.models.execution import ExecutionPlan
@@ -46,6 +48,53 @@ _MUST_EXIST = {
 }
 
 
+# Words in a browser skill that suggest it acts on the world, not just reads.
+_RISKY = re.compile(
+    r"\b(send|reply|post|publish|submit|delete|remove|buy|purchase|pay|checkout|unsubscribe)\b",
+    re.IGNORECASE,
+)
+_REQUEST = re.compile(r'(?:Current user request|Overall user command): "(.*)"')
+
+
+def _is_browser(plan: ExecutionPlan) -> bool:
+    return plan.environment.lower() == "browser"
+
+
+def _run_text(plan: ExecutionPlan) -> str:
+    """What the skill and the user said, without CopyCat's own boilerplate."""
+
+    request = " ".join(_REQUEST.findall(plan.goal))
+    steps = " ".join(step.description or "" for step in plan.steps)
+    return f"{plan.skill_name} {steps} {request}"
+
+
+def browser_sites(plan: ExecutionPlan) -> list[str]:
+    return sites_named(_run_text(plan)) if _is_browser(plan) else []
+
+
+def browser_notes(plan: ExecutionPlan) -> list[str]:
+    """Plain-language things worth knowing before a browser run starts."""
+
+    if not _is_browser(plan):
+        return []
+    notes = []
+    sites = browser_sites(plan)
+    if len(sites) >= 2:
+        notes.append(
+            f"Moves content between {', '.join(sites[:-1])} and {sites[-1]}: "
+            "what it reads on one site goes to the other."
+        )
+    if match := _RISKY.search(_run_text(plan)):
+        notes.append(f"Includes an action that may change things online (\"{match.group(1).lower()}\").")
+    return notes
+
+
+def browser_needs_confirmation(plan: ExecutionPlan) -> bool:
+    """Browser runs pause only when they cross sites or may change something online."""
+
+    return _is_browser(plan) and bool(browser_notes(plan))
+
+
 def changes_files(plan: ExecutionPlan) -> bool:
     """True for a macOS/Windows plan with at least one step that changes files."""
 
@@ -55,7 +104,7 @@ def changes_files(plan: ExecutionPlan) -> bool:
 
 
 def needs_confirmation(plans: list[ExecutionPlan]) -> bool:
-    return any(changes_files(plan) for plan in plans)
+    return any(changes_files(plan) or browser_needs_confirmation(plan) for plan in plans)
 
 
 def _norm(value: str) -> tuple[str, ...]:
@@ -148,6 +197,8 @@ def describe(plan: ExecutionPlan) -> dict:
         "environment": plan.environment,
         "goal": plan.goal,
         "changes_files": changes_files(plan),
+        "sites": browser_sites(plan),
+        "notes": browser_notes(plan),
         "includes_delete": any(s.action == "delete_to_trash" for s in plan.steps),
         "steps": [
             {

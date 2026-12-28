@@ -68,3 +68,16 @@ def test_gate_returns_error_dict_for_a_blocked_navigation():
     blocked = asyncio.run(gate(tool, {"url": "https://evil.example"}, None))
     assert "error" in blocked
     assert asyncio.run(gate(tool, {"url": "https://chatgpt.com/"}, None)) is None
+
+
+def test_planner_goal_does_not_grant_gmail_to_a_non_gmail_skill():
+    from backend.ai.planner import _build_browser_plan
+    from backend.models.execution import ResolvedSkill
+
+    skill = {"name": "arxiv_abstract_fetcher", "description": "Read an arXiv abstract",
+             "steps": [{"step_number": 1, "description": "Open the arXiv page"}]}
+    resolved = ResolvedSkill(skill_id="1", skill_name="arxiv_abstract_fetcher", environment="browser",
+                             parameters=[], match_confidence="high", reasoning="")
+    plan = _build_browser_plan(command="get 2601.07181", skill=skill, resolved_skill=resolved)
+    assert "mail.google.com" not in allowed_hosts(plan.goal)
+    assert "arxiv.org" in allowed_hosts(plan.goal)

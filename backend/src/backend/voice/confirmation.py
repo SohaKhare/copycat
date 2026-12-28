@@ -52,6 +52,11 @@ def spoken_plan(plans: list[dict]) -> str:
 
     sentences: list[str] = []
     for plan in plans:
+        if plan.get("sites") or plan.get("notes"):
+            line = f"For {plan['skill_name']}: I'll open " + (", ".join(plan.get("sites") or []) or "the web") + "."
+            sentences.append(line)
+            sentences.extend(f"Heads up: {note}" for note in plan.get("notes") or [])
+            continue
         steps = [s for s in plan["steps"] if s["changes"]] or plan["steps"]
         parts = []
         for step in steps[:MAX_SPOKEN_STEPS]:

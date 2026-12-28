@@ -151,3 +151,43 @@ def test_preview_warns_when_a_pattern_matches_nothing(workspace):
     assert described["changes_files"] is True
     assert described["steps"][0]["changes"] is True
     assert any("match" in w["message"] for w in described["warnings"])
+
+
+# --- browser runs: pause only when they cross sites or may change something ---
+
+from backend.ai import plan_preview as _pp
+from backend.models.execution import ExecutionPlan as _Plan, ExecutionPlanStep as _Step
+
+
+def _browser_plan(name, steps, request):
+    return _Plan(
+        skill_id="s", skill_name=name, environment="browser",
+        goal=f'Learned skill: {name}\nCurrent user request: "{request}"\nUse the browser tools.',
+        parameters=[],
+        steps=[_Step(step_number=i + 1, action="demonstrated_step", description=d) for i, d in enumerate(steps)],
+    )
+
+
+def test_single_site_read_only_browser_run_does_not_pause():
+    plan = _browser_plan("arxiv_abstract_fetcher", ["Open the arXiv page", "Read the abstract"], "get this abstract")
+    assert _pp.browser_sites(plan) == ["arxiv.org"]
+    assert not _pp.needs_confirmation([plan])
+
+
+def test_run_that_crosses_sites_pauses_and_says_so():
+    plan = _browser_plan("summarize_internship_emails", ["Search Gmail", "Paste into ChatGPT"], "summarise my emails")
+    assert _pp.browser_sites(plan) == ["mail.google.com", "chatgpt.com"]
+    assert _pp.needs_confirmation([plan])
+    assert "mail.google.com and chatgpt.com" in _pp.browser_notes(plan)[0]
+
+
+def test_risky_word_pauses_a_single_site_run():
+    plan = _browser_plan("reply_to_recruiter", ["Open Gmail", "Send the reply"], "reply to the recruiter")
+    assert _pp.needs_confirmation([plan])
+    assert any("send" in n for n in _pp.browser_notes(plan))
+
+
+def test_describe_includes_sites_and_notes():
+    plan = _browser_plan("x", ["Search Gmail", "Paste into ChatGPT"], "go")
+    out = _pp.describe(plan)
+    assert out["sites"] and out["notes"] and out["changes_files"] is False

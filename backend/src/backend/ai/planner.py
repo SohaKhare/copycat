@@ -264,15 +264,22 @@ def _build_browser_plan(
             "Parameters for this run:\n" + "\n".join(parameter_lines)
         )
 
+    # The Gmail shortcut is only mentioned when the skill or request is about
+    # Gmail: the goal text also decides which sites the run may open
+    # (executors/browser_policy.py), so boilerplate must not name sites.
+    gmail_hint = (
+        "\nIf this is Gmail search, navigate straight to "
+        "https://mail.google.com/mail/u/0/#search/QUERY and snapshot "
+        "the results. Do not open the inbox first."
+        if "gmail" in ("\n".join(goal_parts) + command).lower()
+        else ""
+    )
     goal_parts.append(
         f'Current user request: "{command}"\n\n'
         "Combine the demonstrated steps above with the current request - "
         "the request can add exceptions or narrow the skill, but don't "
         "ignore the base workflow. Use the browser tools to actually "
-        "perform this, don't just describe it.\n"
-        "If this is Gmail search, navigate straight to "
-        "https://mail.google.com/mail/u/0/#search/QUERY and snapshot "
-        "the results. Do not open the inbox first."
+        "perform this, don't just describe it." + gmail_hint
     )
 
     goal = "\n\n".join(goal_parts)
@@ -340,16 +347,21 @@ def build_compound_browser_plan(
             )
 
     combined_name = " -> ".join(item.skill_name for item in ordered_items)
+    gmail_hint = (
+        "For Gmail search, go directly to "
+        "https://mail.google.com/mail/u/0/#search/QUERY. "
+        if "gmail" in ("\n".join(subtask_lines) + command).lower()
+        else ""
+    )
     goal = (
         "Run these browser sub-tasks in order in ONE session. "
         "Do not restart the browser between sub-tasks.\n\n"
         + "\n".join(subtask_lines)
         + f'\n\nOverall user command: "{command}"\n\n'
         "Complete every sub-task above in order using browser tools. "
-        "For Gmail search, go directly to "
-        "https://mail.google.com/mail/u/0/#search/QUERY. "
-        "When finished, reply with the actual findings (email contents, "
-        "ChatGPT summary text, message list) — not a recap of the steps."
+        + gmail_hint
+        + "When finished, reply with the actual findings (the content you "
+        "read, any summary text, the message list) — not a recap of the steps."
     )
 
     return ExecutionPlan(

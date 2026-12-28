@@ -690,6 +690,9 @@ export type PlanPreviewItem = {
   environment: string;
   goal: string;
   changes_files: boolean;
+  /** Browser runs: the sites the run may open, and what is worth knowing first. */
+  sites?: string[];
+  notes?: string[];
   includes_delete: boolean;
   steps: PlanPreviewStep[];
   /** Best-effort problems found without touching anything, e.g. a missing file. */
