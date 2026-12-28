@@ -34,6 +34,7 @@ from backend.voice.live_agent import VoiceSession
 
 from backend.ai.gemini import analyze_description, analyze_frames, test_gemini
 from backend.ai.skill_check import repair_skills
+from backend.ai.repair import NoRepair, propose_repair
 from backend.ai import chat_memory
 from backend.ai.skill_resolver import resolve_skills
 from backend.ai.voice import (
@@ -1021,6 +1022,48 @@ def resume_execution(
     update_execution_result(execution_id, original, user_id=user.id)
 
     return {"execution_result": result, "execution_history": saved}
+
+
+class RepairRequest(BaseModel):
+    hint: str = ""
+
+
+@app.post("/execution-history/{execution_id}/repair")
+def repair_execution(
+    execution_id: str,
+    request: RepairRequest,
+    user: User = Depends(current_user),
+):
+    """Suggest a fix for one step of the skill behind a failed run. Saves nothing."""
+
+    execution = get_execution(execution_id, user_id=user.id)
+    if execution is None:
+        raise HTTPException(status_code=404, detail="Execution record not found.")
+    if execution.get("success"):
+        raise HTTPException(status_code=400, detail="This run didn't fail.")
+    if " -> " in (execution.get("skill_name") or ""):
+        raise HTTPException(
+            status_code=400,
+            detail="This run combined several skills. Fix them one at a time in Skills.",
+        )
+    skill = get_skill(execution.get("skill_id"), user_id=user.id)
+    if skill is None:
+        raise HTTPException(status_code=404, detail="The skill behind this run no longer exists.")
+
+    try:
+        proposal = propose_repair(skill, execution, request.hint[:500])
+    except NoRepair as error:
+        return {"proposal": None, "message": str(error)}
+    except ClientError as error:
+        if getattr(error, "code", None) == 429:
+            raise HTTPException(status_code=429, detail=_QUOTA_MESSAGE)
+        log.exception("repair: Gemini client error")
+        raise HTTPException(status_code=400, detail="Could not suggest a fix.")
+    except ServerError:
+        log.error("repair: Gemini unavailable", exc_info=True)
+        raise HTTPException(status_code=503, detail="Gemini is temporarily unavailable.")
+
+    return {"proposal": {**proposal, "skill_id": skill["id"]}, "message": ""}
 
 
 class CreateChatRequest(BaseModel):

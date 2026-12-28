@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { RunRepair } from "@/components/activity/RunRepair";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/ErrorBanner";
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * What happened, step by step, for a file run, with Undo and Resume.
- * Browser runs have no recorded steps, so this renders nothing for them.
+ * Browser runs have no recorded steps; a failed one still gets "Fix a step".
  */
 
 function label(action: string, description?: string): string {
@@ -50,7 +51,7 @@ export function RunSteps({
   const [busy, setBusy] = useState<"undo" | "resume" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (steps.length === 0) return null;
+  if (steps.length === 0) return item.success ? null : <RunRepair item={item} />;
 
   const canResume = failedStep !== null && undone === null && resumedAs === null;
   const canUndo = undoable && undone === null;
@@ -156,6 +157,8 @@ export function RunSteps({
           )}
         </div>
       )}
+
+      {!item.success && <RunRepair item={item} />}
     </div>
   );
 }

@@ -431,6 +431,27 @@ export type ResumeResponse = {
   execution_history: ExecutionHistoryRecord;
 };
 
+export type RepairProposal = {
+  skill_id: string;
+  step_number: number;
+  before: { description?: string; action?: string };
+  after: { description?: string; action?: string };
+  reason: string;
+  /** The skill's full step list with the fix applied, ready to save. */
+  steps: Record<string, unknown>[];
+};
+
+/** Suggest a fix for one step of the skill behind a failed run. Saves nothing. */
+export function repairExecution(
+  executionId: string,
+  hint: string,
+): Promise<{ proposal: RepairProposal | null; message: string }> {
+  return requestJson(`/execution-history/${executionId}/repair`, {
+    method: "POST",
+    body: JSON.stringify({ hint }),
+  });
+}
+
 /** Reverse a file run, newest step first. */
 export function undoExecution(executionId: string): Promise<UndoResponse> {
   return requestJson<UndoResponse>(`/execution-history/${executionId}/undo`, {
