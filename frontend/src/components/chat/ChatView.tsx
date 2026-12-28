@@ -519,7 +519,7 @@ function ChatThread() {
               <p className="whitespace-nowrap px-1.5 text-caption text-ink-muted">
                 <span className="hidden sm:inline">
                   {confirmChanges
-                    ? "Changes to files are shown first. "
+                    ? "File changes and cross-site runs are shown first. "
                     : "Runs start straight away. "}
                 </span>
                 <Link
