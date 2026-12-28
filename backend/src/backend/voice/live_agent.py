@@ -8,6 +8,7 @@ Run with: uv run python -m backend.voice
 """
 
 import asyncio
+import os
 import traceback
 
 import pyaudio
@@ -27,7 +28,7 @@ SEND_SAMPLE_RATE = 16000
 RECEIVE_SAMPLE_RATE = 24000
 CHUNK_SIZE = 1024
 
-LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
+LIVE_MODEL = os.getenv("VOICE_MODEL", "gemini-4-live")
 
 _pya: "pyaudio.PyAudio | None" = None
 
@@ -149,12 +150,25 @@ class VoiceSession:
         # Catches turns where the model talks instead of calling a tool (turn_guard.py).
         self.guard = TurnGuard(self.confirmation)
         self._model_words: list[str] = []
+        # Off by default: with speakers the mic would hear CopyCat and it would
+        # interrupt itself. With headphones, VOICE_BARGE_IN=true lets you cut in.
+        self.barge_in = os.getenv("VOICE_BARGE_IN", "false").strip().lower() == "true"
+        self.interruptions = 0
 
     def heard(self, text: str) -> None:
         """Feed one chunk of the user's speech to everything that listens."""
 
         self.confirmation.hear(text)
         self.guard.heard(text)
+
+    def mic_open(self) -> bool:
+        return self.barge_in or not self.model_speaking
+
+    def drop_pending_audio(self) -> None:
+        """Throw away speech the user has talked over, so it is never played."""
+
+        while not self.audio_in_queue.empty():
+            self.audio_in_queue.get_nowait()
 
     async def _tell_model(self, text: str) -> None:
         await self.session.send_realtime_input(text=text)
@@ -195,7 +209,7 @@ class VoiceSession:
             data = await asyncio.to_thread(
                 self.audio_stream.read, CHUNK_SIZE, exception_on_overflow=False
             )
-            if self.model_speaking:
+            if not self.mic_open():
                 continue
             await self.out_queue.put(data)
 
@@ -272,6 +286,9 @@ class VoiceSession:
 
                 sc = response.server_content
                 if sc is not None:
+                    if sc.interrupted:
+                        self.interruptions += 1
+                        self.drop_pending_audio()
                     if sc.input_transcription and sc.input_transcription.text:
                         print(f"You said:    {sc.input_transcription.text}")
                         self.heard(sc.input_transcription.text)

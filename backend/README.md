@@ -77,6 +77,7 @@ executors/browser_policy.py  per-run limits for browser skills: only sites the s
 ai/success_check.py      checks a browser run against the skill's "done when" statements (needs the success_criteria column from supabase/schema.sql to store them)
 ai/repair.py             after a failed run, proposes a new version of one skill step (the user accepts it; never adds new websites)
 ai/plan_preview.py       which steps change files; read-only preflight warnings (missing source, outside workspace); pauses browser runs that cross sites or may send/delete
+evals/voice.py           scripted-speech tests of live voice against the real model (`python -m backend.evals.voice`, macOS)
 voice/confirmation.py    spoken go-ahead for voice commands that change files
 voice/turn_guard.py      catches turns where the live model talks instead of calling a tool
 executors/fileops.py     shared file verbs, undo journal; trash older than 30 days is purged at startup
@@ -152,3 +153,9 @@ Both tables have `user_id uuid references auth.users(id) on delete cascade`. RLS
 3. `orchestrate_skills` plans each skill. Windows/macOS plans come from Gemini; browser plans carry the goal plus demonstrated steps and are interpreted live by the ADK agent. Several browser skills are merged into one compound plan on a shared browser session.
 4. Each result is saved to `execution_history`; a failure stops the chain and the reply names the failed step.
 5. For `modality=voice`, the reply is condensed to one sentence and synthesized to WAV; a TTS failure degrades to text.
+
+## Voice settings
+
+`VOICE_BARGE_IN=true` lets you interrupt CopyCat while it is speaking. Use it with headphones only: with speakers it hears itself. Off by default.
+
+`VOICE_MODEL` picks the Gemini Live model (default `gemini-4-live`). After changing it, run `python -m backend.evals.voice`.
