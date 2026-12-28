@@ -247,6 +247,17 @@ function SkillReviewCard({ skill, onUpdate, warnings = [] }: SkillReviewCardProp
         </ol>
       </div>
 
+      {skill.environment === "browser" && (skill.success_criteria?.length ?? 0) > 0 && (
+        <div className="mt-5">
+          <p className="text-small font-medium text-ink-secondary">Done when</p>
+          <ul className="mt-1.5 space-y-1 text-[15px] text-ink">
+            {skill.success_criteria!.map((criterion) => (
+              <li key={criterion}>{criterion}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {error && (
         <p className="mt-3 text-small text-error" role="alert">
           {error}

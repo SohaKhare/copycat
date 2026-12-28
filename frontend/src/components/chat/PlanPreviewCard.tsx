@@ -123,6 +123,17 @@ export function PlanPreviewCard({
             </ol>
           )}
 
+          {(plan.success_criteria?.length ?? 0) > 0 && (
+            <div className="border-t border-line px-4 py-2.5">
+              <p className="text-caption text-ink-muted">Done when</p>
+              <ul className="mt-1 space-y-0.5 text-small text-ink">
+                {plan.success_criteria!.map((criterion) => (
+                  <li key={criterion}>{criterion}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {(plan.notes?.length ?? 0) > 0 && (
             <div className="border-t border-line bg-warning/10 px-4 py-2.5">
               <p className="text-small font-medium text-warning">Worth knowing</p>

@@ -10,6 +10,8 @@ class Skill(BaseModel):
 
     steps: list[dict[str, Any]]
 
+    success_criteria: list[str] = []
+
     environment: str
 
     confidence: str

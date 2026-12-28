@@ -70,6 +70,12 @@ create index if not exists skills_user_id_idx            on public.skills (user_
 create index if not exists execution_history_user_id_idx on public.execution_history (user_id);
 
 -- ---------------------------------------------------------------------------
+-- "Done when" statements for browser skills (ai/success_check.py)
+-- ---------------------------------------------------------------------------
+alter table public.skills
+    add column if not exists success_criteria jsonb not null default '[]'::jsonb;
+
+-- ---------------------------------------------------------------------------
 -- Lock down public access
 -- ---------------------------------------------------------------------------
 alter table public.skills            enable row level security;

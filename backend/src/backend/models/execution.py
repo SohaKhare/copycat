@@ -88,6 +88,7 @@ class ExecutionPlan(BaseModel):
     goal: str
     parameters: list[SkillParameter]
     steps: list[ExecutionPlanStep]
+    success_criteria: list[str] = Field(default_factory=list)
 
 
 class StepExecutionResult(BaseModel):

@@ -199,6 +199,7 @@ def describe(plan: ExecutionPlan) -> dict:
         "changes_files": changes_files(plan),
         "sites": browser_sites(plan),
         "notes": browser_notes(plan),
+        "success_criteria": plan.success_criteria,
         "includes_delete": any(s.action == "delete_to_trash" for s in plan.steps),
         "steps": [
             {

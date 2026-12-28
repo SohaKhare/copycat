@@ -62,6 +62,9 @@ IMPORTANT RULES:
 - Make action names concise and machine-readable.
 - Put action-specific details inside observed_data.
 - The skill must require user validation.
+- For a browser skill, list 1 to 3 success_criteria: short, checkable statements about what
+  the finished run must hand back or change (e.g. "The reply lists each matching email
+  with sender and subject"). Use an empty list for desktop skills.
 - Assign confidence based on how clearly the demonstration
   supports the identified skill.
 
@@ -112,6 +115,8 @@ Use exactly this structure:
       ],
 
       "confidence": "low | medium | high",
+
+      "success_criteria": ["string"],
 
       "requires_user_validation": true,
 
@@ -174,6 +179,9 @@ IMPORTANT RULES:
 - Make action names concise and machine-readable.
 - Put action-specific details (URLs, search terms, folder names) in observed_data.
 - The skill must require user validation.
+- For a browser skill, list 1 to 3 success_criteria: short, checkable statements about what
+  the finished run must hand back or change (e.g. "The reply lists each matching email
+  with sender and subject"). Use an empty list for desktop skills.
 - Assign confidence based on how clearly the description specifies the task.
 
 {choices_text}
@@ -219,6 +227,7 @@ Use exactly this structure:
         }}
       ],
       "confidence": "low | medium | high",
+      "success_criteria": ["string"],
       "requires_user_validation": true,
       "status": "pending"
     }}

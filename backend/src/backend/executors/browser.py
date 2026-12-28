@@ -17,6 +17,7 @@ from google.adk.runners import InMemoryRunner
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 from google.genai import types
 
+from backend.ai.success_check import EMPTY_REPLY, check_run
 from backend.executors.browser_agent import build_browser_agent
 from backend.executors.browser_policy import RunPolicy
 from backend.logging_setup import log
@@ -162,11 +163,21 @@ class BrowserExecutionSession:
                 plan.skill_name,
                 elapsed_ms,
             )
+            message = final_text or EMPTY_REPLY
+            verdict = check_run(plan.goal, plan.success_criteria, message)
+            if verdict.met is False:
+                log.warning("[%s] run did not meet its criteria: %s", _BROWSER_LOG, verdict.reason)
+                message = f"Not finished: {verdict.reason}\n\n{final_text}".strip()
             return ExecutionResult(
-                success=True,
-                message=final_text or "Browser task completed.",
+                success=verdict.met is not False,
+                message=message,
                 skill_id=plan.skill_id,
                 details={
+                    "success_check": {
+                        "met": verdict.met,
+                        "reason": verdict.reason,
+                        "criteria": plan.success_criteria,
+                    },
                     "goal": plan.goal,
                     "demonstrated_steps": [
                         step.model_dump() for step in plan.steps

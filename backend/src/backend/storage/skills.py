@@ -5,7 +5,10 @@ forgotten argument is a TypeError, not a data leak). ``user_id=None`` means
 auth is disabled (single-user mode) and rows are not scoped.
 """
 
+from postgrest.exceptions import APIError
+
 from backend.database.supabase import supabase
+from backend.logging_setup import log
 from backend.models.skill import Skill
 
 
@@ -26,12 +29,18 @@ def create_skill(skill: Skill, *, user_id: str | None):
     if user_id:
         data["user_id"] = user_id
 
-    response = (
-        supabase
-        .table("skills")
-        .insert(data)
-        .execute()
-    )
+    if skill.success_criteria:
+        data["success_criteria"] = skill.success_criteria
+
+    try:
+        response = supabase.table("skills").insert(data).execute()
+    except APIError as error:
+        if "success_criteria" not in str(error):
+            raise
+        # Database not migrated yet (supabase/schema.sql): save the skill anyway.
+        log.warning("skills.success_criteria column is missing; saving without it")
+        data.pop("success_criteria", None)
+        response = supabase.table("skills").insert(data).execute()
 
     return response.data[0]
 

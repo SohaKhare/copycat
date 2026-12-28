@@ -4,6 +4,7 @@ import os
 from dotenv import load_dotenv
 
 from backend.ai.gemini_client import call_gemini
+from backend.ai.success_check import clean_criteria
 from backend.workspace import get_workspace
 from backend.models.execution import (
     ExecutionPlan,
@@ -301,6 +302,7 @@ def _build_browser_plan(
         goal=goal,
         parameters=resolved_skill.parameters,
         steps=plan_steps,
+        success_criteria=clean_criteria(skill.get("success_criteria")),
     )
 
 
@@ -371,6 +373,11 @@ def build_compound_browser_plan(
         goal=goal,
         parameters=all_parameters,
         steps=all_steps,
+        success_criteria=[
+            criterion
+            for item in ordered_items
+            for criterion in clean_criteria(skills_by_id[item.skill_id].get("success_criteria"))
+        ],
     )
 
 
@@ -410,6 +417,7 @@ def build_browser_subtask_plan(
         skill_name=item.skill_name,
         environment=item.environment,
         goal="\n\n".join(goal_parts),
+        success_criteria=clean_criteria(skill.get("success_criteria")),
         parameters=item.parameters,
         steps=[
             ExecutionPlanStep(

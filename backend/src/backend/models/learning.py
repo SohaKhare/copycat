@@ -42,6 +42,9 @@ class CandidateSkill(BaseModel):
 
     steps: list[CandidateSkillStep]
 
+    # Browser skills: what a finished run looks like (ai/success_check.py).
+    success_criteria: list[str] = []
+
     confidence: str
 
     requires_user_validation: bool = True

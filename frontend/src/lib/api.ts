@@ -59,6 +59,7 @@ export type SavedSkill = {
   name: string;
   description: string;
   steps: Record<string, unknown>[];
+  success_criteria?: string[];
   environment: string;
   confidence: string;
   status: string;
@@ -693,6 +694,7 @@ export type PlanPreviewItem = {
   /** Browser runs: the sites the run may open, and what is worth knowing first. */
   sites?: string[];
   notes?: string[];
+  success_criteria?: string[];
   includes_delete: boolean;
   steps: PlanPreviewStep[];
   /** Best-effort problems found without touching anything, e.g. a missing file. */
