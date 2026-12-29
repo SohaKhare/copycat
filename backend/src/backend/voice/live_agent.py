@@ -12,7 +12,8 @@ import os
 import traceback
 
 import pyaudio
-from google.genai import types
+from google.genai import errors, types
+from websockets.exceptions import WebSocketException
 
 from backend.ai.gemini_client import create_gemini_client
 from backend.env_config import ensure_env_loaded
@@ -29,6 +30,10 @@ RECEIVE_SAMPLE_RATE = 24000
 CHUNK_SIZE = 1024
 
 LIVE_MODEL = os.getenv("VOICE_MODEL", "gemini-4-live")
+
+# What a dropped or refused connection raises. Anything else is a bug and ends the call.
+CONNECTION_ERRORS = (errors.APIError, WebSocketException, OSError, TimeoutError)
+MAX_FAILED_CONNECTS = 6  # about 15 seconds of retrying
 
 _pya: "pyaudio.PyAudio | None" = None
 
@@ -104,6 +109,10 @@ CONFIG = types.LiveConnectConfig(
     response_modalities=["AUDIO"],
     input_audio_transcription=types.AudioTranscriptionConfig(),
     output_audio_transcription=types.AudioTranscriptionConfig(),
+    # Without this an audio session ends after 15 minutes.
+    context_window_compression=types.ContextWindowCompressionConfig(
+        sliding_window=types.SlidingWindow()
+    ),
     system_instruction=(
         "You are CopyCat, a voice assistant that executes tasks the user "
         "has taught you by demonstration. When the user asks for something "
@@ -154,6 +163,13 @@ class VoiceSession:
         # interrupt itself. With headphones, VOICE_BARGE_IN=true lets you cut in.
         self.barge_in = os.getenv("VOICE_BARGE_IN", "false").strip().lower() == "true"
         self.interruptions = 0
+        # Reconnecting (see _stay_connected).
+        self._handle: str | None = None  # restores the model's memory
+        self._leaving = False  # the server said it is about to disconnect
+        self._mid_turn = False
+        self._received = False
+        self._tool_tasks: set[asyncio.Task] = set()
+        self._notes: list[str] = []  # for the model, once reconnected
 
     def heard(self, text: str) -> None:
         """Feed one chunk of the user's speech to everything that listens."""
@@ -171,7 +187,13 @@ class VoiceSession:
             self.audio_in_queue.get_nowait()
 
     async def _tell_model(self, text: str) -> None:
-        await self.session.send_realtime_input(text=text)
+        if self.session is not None:
+            try:
+                await self.session.send_realtime_input(text=text)
+                return
+            except CONNECTION_ERRORS:
+                pass
+        self._notes.append(text)
 
     async def _correct_turn(self, decision: Decision) -> None:
         """The model's turn ended without acting on what the user said."""
@@ -211,7 +233,9 @@ class VoiceSession:
             )
             if not self.mic_open():
                 continue
-            await self.out_queue.put(data)
+            # Not while disconnected: old audio must not arrive on the new call.
+            if self.session is not None:
+                await self.out_queue.put(data)
 
     async def send_to_model(self):
         while True:
@@ -221,6 +245,7 @@ class VoiceSession:
             )
 
     async def handle_tool_call(self, tool_call):
+        session = self.session  # the only connection that can take the reply
         for fc in tool_call.function_calls:
             args = dict(fc.args or {})
             self.guard.tool_called()
@@ -266,16 +291,41 @@ class VoiceSession:
             else:
                 continue
 
-            await self.session.send_tool_response(
-                function_responses=[
-                    types.FunctionResponse(
-                        id=fc.id,
-                        name=fc.name,
-                        response=response,
-                        scheduling="WHEN_IDLE",
-                    )
-                ]
+            await self._reply(session, fc, response)
+
+    async def _reply(self, session, call, response: dict) -> None:
+        if session is self.session and session is not None:
+            try:
+                await session.send_tool_response(
+                    function_responses=[
+                        types.FunctionResponse(
+                            id=call.id,
+                            name=call.name,
+                            response=response,
+                            scheduling="WHEN_IDLE",
+                        )
+                    ]
+                )
+                return
+            except CONNECTION_ERRORS:
+                pass
+        # The call reconnected while the tool ran, so tell the model in words.
+        if response.get("awaiting_confirmation"):
+            await self._ask_again()
+        else:
+            await self._tell_model(
+                "The connection dropped while a task ran. It is finished, so do "
+                f"not run it again. Tell the user: {response['result']}"
             )
+
+    async def _ask_again(self) -> None:
+        """The user may not have heard the plan, so only a new yes counts."""
+
+        await self._tell_model(
+            "The connection dropped. A plan is still waiting and nothing has run. "
+            "Read it to the user again and wait for their answer: "
+            f"{self.confirmation.repeat()}"
+        )
 
     async def receive_from_model(self):
         while True:
@@ -284,7 +334,16 @@ class VoiceSession:
                 if response.data is not None:
                     self.audio_in_queue.put_nowait(response.data)
 
+                update = response.session_resumption_update
+                if update and update.resumable and update.new_handle:
+                    self._handle = update.new_handle
+                if response.go_away is not None:
+                    self._leaving = True
+
                 sc = response.server_content
+                self._received = True
+                if sc is not None or response.tool_call is not None:
+                    self._mid_turn = not (sc and sc.turn_complete)
                 if sc is not None:
                     if sc.interrupted:
                         self.interruptions += 1
@@ -306,7 +365,13 @@ class VoiceSession:
                     # the task starts, and the guard must not mistake that for
                     # a turn with no tool call.
                     self.guard.tool_called()
-                    asyncio.create_task(self.handle_tool_call(response.tool_call))
+                    task = asyncio.create_task(self.handle_tool_call(response.tool_call))
+                    self._tool_tasks.add(task)
+                    task.add_done_callback(self._tool_tasks.discard)
+
+                # Move to a new connection between turns, not in the middle of one.
+                if self._leaving and not self._mid_turn and not self._tool_tasks:
+                    return
 
             while not self.audio_in_queue.empty():
                 self.audio_in_queue.get_nowait()
@@ -328,21 +393,86 @@ class VoiceSession:
                 if self.audio_in_queue.empty():
                     self.model_speaking = False
 
+    async def _pump(self) -> None:
+        """Move audio both ways until the connection has to be replaced."""
+
+        tasks = [
+            asyncio.create_task(self.send_to_model()),
+            asyncio.create_task(self.receive_from_model()),
+        ]
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _catch_up(self, dropped: bool) -> None:
+        """Bring the model up to date on a new connection."""
+
+        self._model_words = []
+        self.guard.tool_called()  # forget speech from the old connection
+        notes, self._notes = self._notes, []
+        for note in notes:
+            await self._tell_model(note)
+        if self.confirmation.waiting:
+            await self._ask_again()
+        elif dropped and not notes:
+            await self._tell_model(
+                "The connection dropped for a moment. Say so in one short sentence "
+                "and ask the user to repeat anything you did not answer."
+            )
+
+    async def _stay_connected(self, client) -> None:
+        """Keep one live connection open, replacing it when it ends."""
+
+        connected_before, dropped, failures = False, False, 0
+        while True:
+            self._received = self._leaving = self._mid_turn = False
+            config = CONFIG.model_copy(
+                update={"session_resumption": types.SessionResumptionConfig(handle=self._handle)}
+            )
+            try:
+                async with client.aio.live.connect(model=LIVE_MODEL, config=config) as session:
+                    while not self.out_queue.empty():
+                        self.out_queue.get_nowait()
+                    self.session = session
+                    if connected_before:
+                        print("Reconnected.\n")
+                        await self._catch_up(dropped)
+                    connected_before = True
+                    await self._pump()
+                dropped, failures = False, 0  # the server asked us to move
+            except CONNECTION_ERRORS as error:
+                # A first connection that fails is a setup problem (key, model).
+                if not connected_before:
+                    raise
+                failures = 1 if self._received else failures + 1
+                if failures >= MAX_FAILED_CONNECTS:
+                    raise
+                if failures > 2:
+                    self._handle = None  # it may be what is being refused
+                dropped = not self._leaving
+                print(f"\nConnection lost ({error}). Reconnecting...")
+                self.drop_pending_audio()
+                await asyncio.sleep(min(0.5 * 2 ** (failures - 1), 8))
+            finally:
+                self.session = None
+
     async def run(self):
         print("Connecting to CopyCat voice... Ctrl+C to hang up.\n")
         # Created here, not at import: a missing Gemini key must not stop the
         # whole API from starting for users on other providers.
         client = create_gemini_client()
-        async with client.aio.live.connect(model=LIVE_MODEL, config=CONFIG) as session:
-            self.session = session
-            self.audio_in_queue = asyncio.Queue()
-            self.out_queue = asyncio.Queue(maxsize=20)
+        self.audio_in_queue = asyncio.Queue()
+        self.out_queue = asyncio.Queue(maxsize=20)
 
-            async with asyncio.TaskGroup() as tg:
-                tg.create_task(self.send_to_model())
-                tg.create_task(self.listen_mic())
-                tg.create_task(self.receive_from_model())
-                tg.create_task(self.play_audio())
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(self._stay_connected(client))
+            tg.create_task(self.listen_mic())
+            tg.create_task(self.play_audio())
 
 
 def main():

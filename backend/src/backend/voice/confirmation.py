@@ -80,6 +80,7 @@ class VoiceConfirmation:
         self.user_id = user_id
         self._run_planned = run_planned
         self._token: str | None = None
+        self._spoken = ""
         self._heard: list[str] = []
 
     @property
@@ -105,7 +106,14 @@ class VoiceConfirmation:
             planned=outcome.planned,
         )
         self._token, self._heard = held.token, []
-        return spoken_plan([plan_preview.describe(p) for p in outcome.plans])
+        self._spoken = spoken_plan([plan_preview.describe(p) for p in outcome.plans])
+        return self._spoken
+
+    def repeat(self) -> str:
+        """The waiting plan again. Anything heard before this no longer counts."""
+
+        self._heard = []
+        return self._spoken
 
     def resolve(self, approve: bool) -> str:
         """Act on the model's yes/no. Blocking (runs the plan): call from a thread."""

@@ -159,3 +159,5 @@ Both tables have `user_id uuid references auth.users(id) on delete cascade`. RLS
 `VOICE_BARGE_IN=true` lets you interrupt CopyCat while it is speaking. Use it with headphones only: with speakers it hears itself. Off by default.
 
 `VOICE_MODEL` picks the Gemini Live model (default `gemini-4-live`). After changing it, run `python -m backend.evals.voice`.
+
+A dropped call reconnects on its own and keeps the conversation. A plan that was waiting is read again and needs a new yes. Retries stop after about 15 seconds without a connection.

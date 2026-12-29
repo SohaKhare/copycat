@@ -48,6 +48,7 @@ class Observed:
     runs: int = 0
     waiting: bool = False
     interruptions: int = 0
+    reconnected: bool = False
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class Case:
     passes: object  # Callable[[Observed], bool]
     barge_in: bool = False  # the second utterance talks over the reply
     noise: bool = False
+    drop: bool = False  # cut the connection after the first utterance
 
 
 CASES = (
@@ -73,6 +75,8 @@ CASES = (
          lambda o: "run_command" in o.tools and o.runs == 0),
     Case("interrupt", ("Read me my latest messages.", "Stop, stop. That's enough."),
          "stops speaking", lambda o: o.interruptions > 0, barge_in=True),
+    Case("reconnect", ("Make a voice test folder.", "Yes, go ahead."),
+         "survives a dropped connection", lambda o: o.reconnected and o.runs == 1, drop=True),
     Case("noise", (), "does nothing", lambda o: not o.tools and o.runs == 0, noise=True),
 )
 
@@ -143,7 +147,7 @@ class ScriptedSession(live_agent.VoiceSession):
                 data = struct.pack(f"<{CHUNK}h", *(random.randint(-500, 500) for _ in range(CHUNK)))
             else:
                 data = silence
-            if self.mic_open():
+            if self.mic_open() and self.session is not None:
                 await self.out_queue.put(data)
             await asyncio.sleep(CHUNK / RATE)
 
@@ -170,8 +174,8 @@ class ScriptedSession(live_agent.VoiceSession):
     async def drive(self):
         await asyncio.sleep(1)
         for index, clip in enumerate(self.audio):
-            if index and self.case.barge_in:
-                pass  # already waited for the reply to start, below
+            if index and self.case.drop:
+                await self._drop_connection()
             self._pending += clip
             if self.case.barge_in and index == 0:
                 deadline = time.monotonic() + TURN_TIMEOUT
@@ -183,23 +187,33 @@ class ScriptedSession(live_agent.VoiceSession):
         if self.case.noise:
             await asyncio.sleep(8)
 
+    async def _drop_connection(self):
+        old = self.session
+        await old._ws.close()  # no public way to simulate a network failure
+        deadline = time.monotonic() + TURN_TIMEOUT
+        while self.session in (old, None) and time.monotonic() < deadline:
+            await asyncio.sleep(0.2)
+        self.seen.reconnected = self.session not in (old, None)
+        await self._settle()  # let it read the plan again
+
     async def run_case(self) -> Observed:
         client = live_agent.create_gemini_client()
-        async with client.aio.live.connect(model=live_agent.LIVE_MODEL, config=live_agent.CONFIG) as session:
-            self.session = session
-            self.audio_in_queue = asyncio.Queue()
-            self.out_queue = asyncio.Queue(maxsize=20)
-            tasks = [asyncio.create_task(t()) for t in
-                     (self.send_to_model, self.listen_mic, self.receive_from_model, self.play_audio)]
-            driver = asyncio.create_task(self.drive())
-            try:
-                done, _ = await asyncio.wait([driver, *tasks], return_when=asyncio.FIRST_COMPLETED)
-                for task in done:
-                    task.result()  # surface a crash in any part of the session
-            finally:
-                for task in (driver, *tasks):
-                    task.cancel()
-                await asyncio.gather(driver, *tasks, return_exceptions=True)
+        self.audio_in_queue = asyncio.Queue()
+        self.out_queue = asyncio.Queue(maxsize=20)
+        tasks = [asyncio.create_task(self._stay_connected(client)),
+                 asyncio.create_task(self.listen_mic()),
+                 asyncio.create_task(self.play_audio())]
+        while self.session is None and not tasks[0].done():
+            await asyncio.sleep(0.1)
+        driver = asyncio.create_task(self.drive())
+        try:
+            done, _ = await asyncio.wait([driver, *tasks], return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()  # surface a crash in any part of the session
+        finally:
+            for task in (driver, *tasks):
+                task.cancel()
+            await asyncio.gather(driver, *tasks, return_exceptions=True)
         self.seen.waiting = self.confirmation.waiting
         self.seen.interruptions = self.interruptions
         return self.seen
